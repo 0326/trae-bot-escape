@@ -170,9 +170,17 @@ export default defineApp({
             if (profile.wallet < ECONOMY.runEntryCost) throw new Error('insufficient_tokens');
             const runId = await openRun(user.uid);
             const wallet = profile.wallet - ECONOMY.runEntryCost;
-            const claudeBanned =
-              profile.claudeBanned || (target === BAN_ONCE_CHARACTER && !profile.claudeUnbannedAt);
-            await storage.save({ ...current, profile: { ...profile, wallet, claudeBanned } });
+            /* 克劳德每使用一次即封禁一次：解封后再次出战会重新进入封禁，需再申诉 */
+            const claudeBanned = profile.claudeBanned || target === BAN_ONCE_CHARACTER;
+            await storage.save({
+              ...current,
+              profile: {
+                ...profile,
+                wallet,
+                claudeBanned,
+                claudeUnbannedAt: claudeBanned && target === BAN_ONCE_CHARACTER ? '' : profile.claudeUnbannedAt,
+              },
+            });
             pruneActiveRuns();
             activeRuns.set(runId, { character: target, revived: false, createdAt: Date.now() });
             return { runId, wallet };

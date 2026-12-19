@@ -2346,6 +2346,38 @@
           #082026 12px 22px
         );
       }
+      /* 成功结算金色彩带：纯 CSS，增强发布成功的仪式感 */
+      .victoryConfetti {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .victoryConfetti i {
+        position: absolute;
+        top: -18px;
+        width: 5px;
+        height: 14px;
+        opacity: 0.92;
+        animation-name: confettiFall;
+        animation-timing-function: linear;
+        animation-iteration-count: infinite;
+      }
+      @keyframes confettiFall {
+        0% {
+          transform: translate3d(0, -20px, 0) rotate(0deg);
+        }
+        100% {
+          transform: translate3d(0, 108vh, 0) rotate(620deg);
+          opacity: 0.15;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .victoryConfetti {
+          display: none;
+        }
+      }
       /* 右下角机能坐标水印 */
       .frame:after {
         content: "TRAE // NET_NODE_09";

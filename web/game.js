@@ -32,32 +32,21 @@ export function bootGame() {
     ["404大厦", "迷路层", "你要找的楼层不存在"],
     ["面向对象", "不动产", "万物皆对象"],
   ];
-  /* 近景路牌广告语：两列随机展示 */
+  /* 近景路牌广告语：每个 item 是一组列文案（1~2 列），空数组表示该广告位不投放 */
   const SIGN_ADS = [
-    "始终创业",
-    "多元兼容",
-    "坦诚清晰",
-    "求真务实",
-    "敢为极致",
-    "共同成长",
-    "今天的最高分",
-    "是明天的最低要求",
-    "既要结果",
-    "也要过程",
-    "我对你的期望",
-    "是很高的",
-    "拥抱变化",
-    "保持热爱",
-    "先对齐",
-    "再动手",
-    "向上生长",
-    "向下扎根",
-    "把复杂留给自己",
-    "把简单留给用户",
-    "长期主义",
-    "延迟满足",
-    "代码会撒谎",
-    "数据不会",
+    ["始终创业", "多元兼容"],
+    ["坦诚清晰", "求真务实"],
+    ["敢为极致", "共同成长"],
+    ["今天的最高分", "是明天的最低要求"],
+    ["既要结果", "也要过程"],
+    ["我对你的期望", "是很高的"],
+    ["拥抱变化", "保持热爱"],
+    ["先对齐", "再动手"],
+    ["向上生长", "向下扎根"],
+    ["把复杂留给自己", "把简单留给用户"],
+    ["长期主义", "延迟满足"],
+    ["代码会撒谎", "数据不会"],
+    [],
   ];
 
   /* 三个阶段的天穹/霓虹配色：模块级常量，避免逐帧创建数组 */
@@ -74,6 +63,21 @@ export function bootGame() {
 
   /** 线性插值（模块级，避免热路径创建闭包） */
   const lerp = (a, b, t) => a + (b - a) * t;
+  /** RGB Hex 颜色线性插值（输出 6 位 #rrggbb，兼容现有 hex+alpha 拼接） */
+  const hexRgb = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const lerpHex = (a, b, t) => {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    const ca = hexRgb(a),
+      cb = hexRgb(b);
+    const r = Math.round(lerp(ca[0], cb[0], t));
+    const g = Math.round(lerp(ca[1], cb[1], t));
+    const bl = Math.round(lerp(ca[2], cb[2], t));
+    return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
+  };
 
   /** 广告牌文案宽度缓存：按字体+文案只 measureText 一次，实际宽度按字号线性缩放 */
   const TEXT_WIDTHS = new Map();
@@ -608,6 +612,23 @@ export function bootGame() {
           break;
         case "clear":
           this.synth(680, { dur: 0.09, vol: 0.045, type: "sine", bend: 1040 });
+          break;
+        case "smash":
+          /* 克劳德粉碎障碍：低频撞击 + 赛博玻璃脆裂 + 高频数字碎屑 */
+          this.synth(150, {
+            dur: 0.14,
+            vol: 0.14,
+            type: "triangle",
+            bend: 48,
+          });
+          this.fm(820, {
+            ratio: 2.75,
+            index: 340,
+            dur: 0.16,
+            vol: 0.11,
+            wet: 0.22,
+          });
+          this.noise({ dur: 0.13, vol: 0.09, f: 2400, band: true, q: 1.8 });
           break;
         case "ring":
           this.fm(1046.5, {
@@ -1322,6 +1343,7 @@ export function bootGame() {
         caught: 0,
         reason: "",
         victory: false,
+        finishAnnounced: false,
         section: 0,
         heading: 0,
         lastPattern: "",
@@ -1468,7 +1490,14 @@ export function bootGame() {
     }
     populate() {
       const r = this.rand;
+      /* 终点冲刺直道：最后 150m 不再生成障碍与弯道，只铺金币，让 1000m 终点清晰可见 */
+      const finishLine = Ride.goalMeters - 150;
       while (this.next < this.meters + 172) {
+        if (this.next >= finishLine) {
+          this.next += 24;
+          if (this.next < Ride.goalMeters - 8) this.coins(this.next, 0, 4, 3.2);
+          continue;
+        }
         let n = ++this.section,
           speed = Ride.cruise(this.next),
           diff = Math.min(1, this.next / 1200);
@@ -1610,11 +1639,15 @@ export function bootGame() {
     hit(o) {
       if (this.guard > 0 || this.air || this.reason) return;
       if (this.ignoreP1Bug && o.kind === "crab") {
-        this.emit("clear", o);
+        o.smashed = true;
+        this.shake = Math.max(this.shake, 0.16);
+        this.emit("smash", o);
         return;
       }
       if (this.ignoreBox && (o.kind === "box" || o.kind === "stack")) {
-        this.emit("clear", o);
+        o.smashed = true;
+        this.shake = Math.max(this.shake, 0.16);
+        this.emit("smash", o);
         return;
       }
       if (this.shield) {
@@ -1822,6 +1855,24 @@ export function bootGame() {
       if (this.meters + 126 > this.next) this.populate();
       this.turn(dt);
       if (this.reason) return;
+      /* 进入终点冲刺段：清掉前方障碍与弯道，切直线赛道并提示终点站 */
+      if (
+        !this.finishAnnounced &&
+        this.progressMeters >= Ride.goalMeters - 150
+      ) {
+        this.finishAnnounced = true;
+        this.items = this.items.filter(
+          (it) =>
+            it.used ||
+            it.z <= this.meters ||
+            it.kind === "fish" ||
+            it.kind === "boost",
+        );
+        this.turns = this.turns.filter(
+          (t) => t.taken || t.z <= this.meters || t.z > Ride.goalMeters,
+        );
+        this.emit("finish-zone");
+      }
       // The captain reacts a beat behind the rider and closes hard after a collision.
       this.chaserX += (this.x - this.chaserX) * (1 - Math.exp(-dt * 3.2));
       // A fresh burst from the captain breaks long safe stretches. It cannot end a run by itself.
@@ -2765,6 +2816,17 @@ export function bootGame() {
       this.c = cv.getContext("2d", { alpha: false, desynchronized: true });
       this.bits = [];
       this.floats = [];
+      this.waves = [];
+      this.contrails = [[], []];
+      this.flashT = 0;
+      this.flashDur = 0.14;
+      this.flashCol = "#ffffff";
+      this.flashCv = null;
+      this.rain = [];
+      this.curStage = 0;
+      this.prevStage = 0;
+      this.stageBlend = 1;
+      this.stageWave = 0;
       this.selected = -1;
       this.glanceT = 0;
       this.glanceDir = 1;
@@ -2773,6 +2835,73 @@ export function bootGame() {
       this.reduce = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
+    }
+    resetFx() {
+      this.bits = [];
+      this.floats = [];
+      this.waves = [];
+      this.contrails = [[], []];
+      this.flashT = 0;
+      this.curStage = 0;
+      this.prevStage = 0;
+      this.stageBlend = 1;
+      this.stageWave = 0;
+    }
+    triggerFlash(col = "#ffffff", dur = 0.14) {
+      this.flashCol = col;
+      this.flashDur = dur;
+      this.flashT = dur;
+    }
+    wave(col, radius = 1.65, x = null, y = null) {
+      if (this.reduce || !this.r) return;
+      this.waves.push({
+        x: x == null ? this.rx : x,
+        y: y == null ? this.deckY : y,
+        col: col || this.glow || "#2ef5d0",
+        r0: this.unit * 0.24,
+        r1: this.unit * radius,
+        life: 0,
+        duration: 0.34,
+      });
+      if (this.waves.length > 8) this.waves.shift();
+    }
+    smashBurst(o) {
+      if (!this.r) return;
+      const v = this.unit;
+      const isBug = o && o.kind === "crab";
+      const cols = isBug
+        ? ["#ff2a6d", "#ffb43c", "#ffffff", "#d97757"]
+        : ["#00f0ff", "#38f9d7", "#ffffff", "#d97757"];
+      const z = o ? clamp(o.z - this.m, 0.2, 6) : 1.2;
+      const p = o ? this.point(z, o.lane) : { x: this.rx, y: this.deckY };
+      const cx = p.x,
+        cy = p.y - v * 0.55;
+      if (!this.reduce) {
+        for (let i = 0; i < 22; i++) {
+          const a = Math.random() * tau;
+          const spd = 1.1 + Math.random() * 2.7;
+          this.bits.push({
+            x: cx + (Math.random() - 0.5) * v * 0.5,
+            y: cy + (Math.random() - 0.5) * v * 0.4,
+            vx: Math.cos(a) * spd * v,
+            vy: (Math.sin(a) * spd - 1.35) * v,
+            size: v * (0.055 + Math.random() * 0.08),
+            life: 0,
+            duration: 0.32 + Math.random() * 0.26,
+            col: cols[i % cols.length],
+            shape: i % 3 === 0 ? "wire" : "shard",
+            rot: Math.random() * tau,
+            vrot: (Math.random() - 0.5) * 16,
+          });
+        }
+        if (this.bits.length > 150) this.bits.splice(0, this.bits.length - 150);
+      }
+      this.wave(isBug ? "#ffb43c" : "#00f0ff", 2.15, cx, p.y);
+      this.float(
+        isBug ? "BUG SMASH!" : "需求粉碎!",
+        isBug ? "#ffb43c" : "#38f9d7",
+        1.08,
+      );
     }
     resize() {
       const w = (this.w = window.innerWidth),
@@ -2808,6 +2937,17 @@ export function bootGame() {
         [1, "rgba(255,46,99,1)"],
       ]);
       this.towerTex = this.towerTex || makeTowerTex();
+      /* 赛博霓虹雨滴定长对象池 */
+      this.rain.length = 0;
+      for (let i = 0; i < 36; i++) {
+        this.rain.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 14 + Math.random() * 26,
+          spd: 0.72 + Math.random() * 0.65,
+          cIdx: i % 3,
+        });
+      }
     }
     clothes(n) {
       if (this.selected === n) return;
@@ -2916,12 +3056,27 @@ export function bootGame() {
       };
     }
     ocean() {
-      const { c, w, h, horizon: hz, t, r } = this;
-      const stage = r.stage % 3;
-      const sky = STAGE_SKY[stage];
-      const neon = STAGE_NEON[stage];
-      /* 深空赛博天穹 + 底部深渊（渐变按阶段缓存，避免逐帧创建） */
-      const skyKey = stage + "|" + h;
+      const { c, w, h, horizon: hz, t } = this;
+      const cur = this.curStage;
+      const prev = this.prevStage;
+      const blend = clamp(this.stageBlend);
+      const skyA = STAGE_SKY[prev],
+        skyB = STAGE_SKY[cur];
+      const neonA = STAGE_NEON[prev],
+        neonB = STAGE_NEON[cur];
+      const sky = [
+        lerpHex(skyA[0], skyB[0], blend),
+        lerpHex(skyA[1], skyB[1], blend),
+        lerpHex(skyA[2], skyB[2], blend),
+      ];
+      const neon = [
+        lerpHex(neonA[0], neonB[0], blend),
+        lerpHex(neonA[1], neonB[1], blend),
+      ];
+      const qStep = blend >= 1 ? 24 : Math.round(blend * 24);
+      /* 深空赛博天穹 + 底部深渊（过渡期按 24 步量化平滑插值，稳态阶段缓存复用） */
+      const skyKey =
+        (blend >= 1 ? String(cur) : prev + ">" + cur + "@" + qStep) + "|" + h;
       if (this.skyKey !== skyKey) {
         const g = c.createLinearGradient(0, 0, 0, h);
         g.addColorStop(0, sky[0]);
@@ -2935,13 +3090,14 @@ export function bootGame() {
       c.fillStyle = this.skyGrad;
       c.fillRect(0, 0, w, h);
 
-      /* 地平线体积光晕（1×64 渐变纹理拉伸，阶段内复用） */
-      const hzKey = String(stage);
+      /* 地平线体积光晕（1×64 渐变纹理复用，支持阶段配色平滑过渡） */
+      const hzKey = blend >= 1 ? String(cur) : prev + ">" + cur + "@" + qStep;
       if (this.hzKey !== hzKey) {
-        const cv = document.createElement("canvas");
+        const cv = this.hzTex || document.createElement("canvas");
         cv.width = 1;
         cv.height = 64;
         const ct = cv.getContext("2d");
+        ct.clearRect(0, 0, 1, 64);
         const hg = ct.createLinearGradient(0, 0, 0, 64);
         hg.addColorStop(0, "rgba(0,0,0,0)");
         hg.addColorStop(0.62, neon[0] + "55");
@@ -2953,6 +3109,30 @@ export function bootGame() {
         this.hzTex = cv;
       }
       c.drawImage(this.hzTex, 0, hz - h * 0.14, w, h * 0.22);
+
+      /* 远景赛博体积探照光柱（Additive 缓慢摆动，增强城市夜景纵深） */
+      if (!this.reduce) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        for (let b = 0; b < 3; b++) {
+          const bx = w * (0.18 + b * 0.32);
+          const sway = Math.sin(t * (0.34 + b * 0.11) + b * 2.1) * w * 0.16;
+          const topW = w * (0.045 + (b % 2) * 0.025);
+          const bg = c.createLinearGradient(bx, hz + h * 0.02, bx + sway, 0);
+          bg.addColorStop(0, (b % 2 === 0 ? neon[0] : neon[1]) + "24");
+          bg.addColorStop(0.55, (b % 2 === 0 ? neon[0] : neon[1]) + "0c");
+          bg.addColorStop(1, "rgba(0,0,0,0)");
+          c.fillStyle = bg;
+          c.beginPath();
+          c.moveTo(bx - w * 0.012, hz + h * 0.02);
+          c.lineTo(bx + w * 0.012, hz + h * 0.02);
+          c.lineTo(bx + sway + topW, 0);
+          c.lineTo(bx + sway - topW, 0);
+          c.closePath();
+          c.fill();
+        }
+        c.restore();
+      }
 
       /* 远景星点与数据微粒 */
       for (let j = 0; j < 56; j++) {
@@ -3064,8 +3244,8 @@ export function bootGame() {
         }
         c.globalAlpha = 1;
       }
-      this.night = stage === 2 ? 1 : 0;
-      this.warm = stage === 1 ? 1 : 0;
+      this.night = lerp(prev === 2 ? 1 : 0, cur === 2 ? 1 : 0, blend);
+      this.warm = lerp(prev === 1 ? 1 : 0, cur === 1 ? 1 : 0, blend);
       this.glow = neon[0];
       this.accent = neon[1];
     }
@@ -3168,33 +3348,32 @@ export function bootGame() {
       c.globalAlpha = 1;
     }
     adPanel(num, side, bw, bh, glow, visTop, visBot) {
-      /* 近景路牌广告位：竖排文字，最多两列（预留图片广告扩展位） */
+      /* 近景路牌广告位：按 item 内的列数渲染（2 列并排 / 1 列铺满 / 空数组不展示） */
       if (bw < 70) return;
+      const pick =
+        SIGN_ADS[
+          Math.abs(Math.floor(Math.sin(num * 12.9898) * 43758.5453)) %
+            SIGN_ADS.length
+        ];
+      const cols = (Array.isArray(pick) ? pick : [])
+        .filter((s) => typeof s === "string" && s.length)
+        .slice(0, 2);
+      if (!cols.length) return;
       const c = this.c,
         pad = bw * 0.11,
         gap = bw * 0.06;
-      const colW = (bw - pad * 2 - gap) / 2;
-      const pick = (a) =>
-        SIGN_ADS[
-          Math.abs(
-            Math.floor(Math.sin(num * 12.9898 + a * 78.233) * 43758.5453),
-          ) % SIGN_ADS.length
-        ];
-      const a1 = pick(1);
-      let a2 = pick(2);
-      if (a2 === a1) a2 = pick(3);
+      const colW = cols.length === 1 ? bw - pad * 2 : (bw - pad * 2 - gap) / 2;
       const adh = Math.min(14, Math.max(9, bw * 0.06)) * 1.6;
       /* 广告牌可能高出屏幕，文字只在可见区域内排 */
       const top = Math.max(-bh + pad, visTop + pad);
       const bottom = Math.min(-pad - adh, visBot - pad);
       const avail = bottom - top;
       if (avail < 20) return;
-      const step = Math.min(
-        colW * 0.95,
-        avail / Math.max(a1.length, a2.length),
-      );
+      const maxLines = Math.max(...cols.map((s) => s.length));
+      const step = Math.min(colW * 0.98, avail / Math.max(1, maxLines));
       if (step < 9) return;
-      const fs = Math.max(7, step * 0.8),
+      /* 单列更宽，字号可以更大；两列时按列宽收紧，保证竖排文字不越界 */
+      const fs = Math.max(7, Math.min(colW * 0.92, step * 0.82)),
         cy = (top + bottom) / 2;
       c.save();
       c.scale(-side, 1);
@@ -3210,25 +3389,29 @@ export function bootGame() {
         Math.max(8, bh * 0.03),
       );
       c.globalAlpha = 1;
-      /* 竖排两列，每列一句 */
+      /* 竖排文案：单列居中，两列左右分布 */
       c.font = "600 " + Math.round(fs) + "px " + SIGN_FONT;
       c.fillStyle = "#eafffb";
-      for (const [s, cx] of [
-        [a1, -bw / 2 + pad + colW / 2],
-        [a2, bw / 2 - pad - colW / 2],
-      ]) {
+      const centers =
+        cols.length === 1 ? [0] : [-bw / 2 + pad + colW / 2, bw / 2 - pad - colW / 2];
+      for (let k = 0; k < cols.length; k++) {
+        const s = cols[k],
+          cx = centers[k];
         const y0 = cy - ((s.length - 1) * step) / 2;
         c.globalAlpha = 0.92;
         for (let i = 0; i < s.length; i++) c.fillText(s[i], cx, y0 + i * step);
       }
-      /* 中缝分隔线 + 广告角标 */
-      c.globalAlpha = 0.35;
-      c.strokeStyle = glow;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(0, top);
-      c.lineTo(0, bottom);
-      c.stroke();
+      /* 两列时画中缝分隔线 */
+      if (cols.length === 2) {
+        c.globalAlpha = 0.35;
+        c.strokeStyle = glow;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(0, top);
+        c.lineTo(0, bottom);
+        c.stroke();
+      }
+      /* 广告角标 */
       c.globalAlpha = 0.85;
       c.textAlign = "right";
       c.font =
@@ -3453,6 +3636,60 @@ export function bootGame() {
         }
         if (o.kind === "boost") this.pads(z, o.lane, true);
       }
+      /* 湿滑赛博路面霓虹倒影层（Additive 混合，拉长光晕模拟雨夜反光） */
+      if (!this.reduce) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        /* ① 两侧离子护栏在路面边缘的湿滑拖影 */
+        for (const side of [-1, 1]) {
+          const p0 = this.point(1.5, side * 1.48),
+            p1 = this.point(26, side * 1.48);
+          c.globalAlpha = 0.14;
+          c.strokeStyle = glow;
+          c.lineWidth = Math.max(2, p0.v * 0.22);
+          c.beginPath();
+          c.moveTo(p0.x, p0.y);
+          c.lineTo(p1.x, p1.y);
+          c.stroke();
+        }
+        /* ② 角色底盘湿滑反光 */
+        const altFade = clamp(1 - r.alt * 0.85 - r.jump * 0.35);
+        if (altFade > 0.05) {
+          c.globalAlpha = 0.22 * altFade;
+          this.oval(
+            this.rx,
+            this.deckY + this.unit * 0.14,
+            this.unit * 0.62,
+            this.unit * 0.3,
+            this.accent || glow,
+          );
+        }
+        /* ③ 近景发光道具与障碍的路面霓虹倒影 */
+        for (const o of r.items) {
+          if (o.used || o.smashed) continue;
+          const z = o.z - this.m;
+          if (z < 0.6 || z > 28) continue;
+          const col =
+            o.kind === "fish"
+              ? "#fcee0a"
+              : o.kind === "boost"
+                ? "#00f0ff"
+                : o.kind === "crab"
+                  ? "#ff2a6d"
+                  : o.kind === "box" || o.kind === "stack"
+                    ? "#ff9e2c"
+                    : o.kind === "magnet" || o.kind === "buoy"
+                      ? "#38f9d7"
+                      : null;
+          if (!col) continue;
+          const p = this.point(z, o.lane);
+          if (p.x < -p.s || p.x > w + p.s) continue;
+          const fade = clamp(1 - z / 28);
+          c.globalAlpha = 0.17 * fade;
+          this.oval(p.x, p.y + p.v * 0.16, p.v * 0.44, p.v * 0.24, col);
+        }
+        c.restore();
+      }
     }
     pads(d, lane, fast) {
       const { t } = this;
@@ -3539,12 +3776,13 @@ export function bootGame() {
           (side === 1 && x > w + v * 3 && xx > w)
         )
           continue;
-        /* 全息离子护栏光束 */
+        /* 全息离子护栏光束（Additive 叠加辉光） */
         let top = y - 0.82 * v,
           far = q.y - q.v * 0.82;
         c.save();
-        c.strokeStyle = glow + "40";
-        c.lineWidth = v * 0.11;
+        c.globalCompositeOperation = "lighter";
+        c.strokeStyle = glow + "48";
+        c.lineWidth = v * 0.13;
         c.beginPath();
         c.moveTo(xx, far);
         c.lineTo(x, top);
@@ -3768,20 +4006,45 @@ export function bootGame() {
       let x = p.x,
         y = p.y,
         k = o.kind;
-      if (k === "gap" || k === "boost") return;
+      if (o.smashed || k === "gap" || k === "boost") return;
       if (x < -s || x > this.w + s) return;
       if (k === "fish") {
         if (o.used) return;
         let lift = o.y + 0.58 + 0.07 * Math.sin(t * 4.5 + o.z);
         let size = v * 1.12;
+        let pullF = 0;
         if (r.air || r.magnet || r.autoMagnet) {
-          let f = clamp((9 - d) / 7);
-          lift += r.alt * 2.12 + f * 0.67;
-          x += (this.rx - x) * f * f;
+          pullF = clamp((9 - d) / 7);
+          lift += r.alt * 2.12 + pullF * 0.67;
+          x += (this.rx - x) * pullF * pullF;
         }
         this.pic(this.shadow, x, y, 0.9 * v, 0.2 * v);
         y -= v * lift;
-        this.pic(this.goldAura || this.aura, x, y, size * 1.58);
+        /* 磁铁电磁牵引光弧（吸取附近 T币时的实时能量连接） */
+        if (pullF > 0.08 && !this.reduce) {
+          const sx = this.rx,
+            sy = this.ry - this.unit * 0.72;
+          const mx = (sx + x) * 0.5 + Math.sin(t * 22 + o.z) * v * 0.24;
+          const my = (sy + y) * 0.5 - v * 0.22;
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          c.globalAlpha = pullF * 0.55;
+          c.strokeStyle = "#00f0ff";
+          c.lineWidth = Math.max(1.2, v * 0.065);
+          c.beginPath();
+          c.moveTo(sx, sy);
+          c.quadraticCurveTo(mx, my, x, y);
+          c.stroke();
+          c.globalAlpha = pullF * 0.72;
+          c.strokeStyle = "#eafffb";
+          c.lineWidth = Math.max(0.8, v * 0.025);
+          c.stroke();
+          c.restore();
+        }
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        this.pic(this.goldAura || this.aura, x, y, size * 1.72);
+        c.restore();
         c.save();
         c.translate(x, y);
         const spinScale = 0.84 + 0.16 * Math.cos(t * 4.2 + o.z * 0.55);
@@ -3862,10 +4125,11 @@ export function bootGame() {
         c.save();
         c.translate(x, y);
         c.globalAlpha = clamp((52 - dz) / 21) * r.alt;
+        c.globalCompositeOperation = "lighter";
         let rad = v * 1.18;
-        this.pic(this.aura, 0, 0, v * 2.6);
+        this.pic(this.aura, 0, 0, v * 2.75);
         for (let [col, width] of [
-          ["rgba(56,249,215,0.32)", 0.24],
+          ["rgba(56,249,215,0.36)", 0.25],
           ["#00c8ff", 0.13],
           ["#38f9d7", 0.075],
           ["#eafffb", 0.035],
@@ -3880,6 +4144,7 @@ export function bootGame() {
           let a = t * 2.1 + (j * tau) / 5;
           this.star(rad * Math.cos(a), rad * Math.sin(a), 0.22 * v, "#eafffb");
         }
+        c.globalCompositeOperation = "source-over";
         this.pic(images.fish, 0, 0, v * 1.25);
         c.restore();
       }
@@ -3913,20 +4178,66 @@ export function bootGame() {
       this.oval(x, y, v * 0.52, v * 0.095, accent);
       c.globalAlpha = 1;
 
-      /* 护盾力场 */
+      /* 角色专属被动光环（克劳德霸体符文环） & 高连击/超频递增能量场 */
+      if (!this.reduce) {
+        const comboHeat = clamp(((r.combo || 0) - 4) / 10);
+        const isClaude = char.id === "claude";
+        if (isClaude || comboHeat > 0 || r.air || r.surge > 0.25) {
+          const rad = sc * (0.46 + 0.04 * Math.sin(t * 7));
+          const cy = ry - sc * 0.44;
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          if (isClaude) {
+            /* 克劳德：旋转琥珀金几何霸体环 */
+            c.translate(x, cy);
+            c.rotate(t * 1.4);
+            c.globalAlpha = 0.28 + 0.1 * Math.sin(t * 5);
+            c.strokeStyle = "#ffb703";
+            c.lineWidth = Math.max(1.4, sc * 0.014);
+            c.setLineDash([sc * 0.14, sc * 0.09]);
+            c.beginPath();
+            c.arc(0, 0, rad * 1.02, 0, tau);
+            c.stroke();
+            c.setLineDash([]);
+          } else {
+            const auraAlpha = Math.max(
+              comboHeat * 0.34,
+              r.air ? 0.32 : clamp(r.surge) * 0.22,
+            );
+            c.globalAlpha = auraAlpha;
+            c.strokeStyle = glow;
+            c.lineWidth = Math.max(1.4, sc * (0.012 + comboHeat * 0.014));
+            c.beginPath();
+            c.arc(
+              x,
+              cy,
+              rad,
+              t * 2.2,
+              t * 2.2 + tau * (0.45 + comboHeat * 0.45),
+            );
+            c.stroke();
+          }
+          c.restore();
+        }
+      }
+
+      /* 护盾力场（Additive 辉光） */
       if (r.shield) {
         const rad = sc * 0.52;
-        this.oval(x, ry - sc * 0.46, rad, rad, "rgba(56,249,215,0.14)");
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        this.oval(x, ry - sc * 0.46, rad, rad, "rgba(56,249,215,0.16)");
         c.beginPath();
         c.arc(x, ry - sc * 0.46, rad, 0, tau);
-        c.lineWidth = sc * 0.016;
+        c.lineWidth = sc * 0.018;
         c.strokeStyle = glow;
         c.stroke();
         c.beginPath();
         c.arc(x, ry - sc * 0.46, rad * 0.92, t * 2.4, t * 2.4 + 1.2);
         c.strokeStyle = "#eafffb";
-        c.lineWidth = sc * 0.022;
+        c.lineWidth = sc * 0.024;
         c.stroke();
+        c.restore();
       }
 
       /* 计算不同载具/形态的程序化运动姿态 */
@@ -4064,11 +4375,55 @@ export function bootGame() {
       const drawW = sc,
         drawH = sc;
 
-      /* 超频/加速全息残影（双层半透拖尾） */
+      /* 飞行角色专属翼尖凝结尾迹（trae-jet / gpt，压弯/超频/加速时高亮） */
+      if (motion === "aircraft" && !this.reduce) {
+        const wingSpan = sc * 0.42;
+        const wingY = ry + bobY - sc * 0.44;
+        const cosT = Math.cos(tilt),
+          sinT = Math.sin(tilt);
+        const boostAlpha =
+          0.32 +
+          clamp(Math.abs(bankingDir) * 0.7) * 0.35 +
+          (r.air ? 0.3 : clamp(r.surge) * 0.28);
+        for (let sIdx = 0; sIdx < 2; sIdx++) {
+          const side = sIdx === 0 ? -1 : 1;
+          const trail = this.contrails[sIdx];
+          for (let ti = 0; ti < trail.length; ti++) {
+            trail[ti].y += this.unit * 0.18;
+          }
+          trail.push({
+            x: x + side * wingSpan * cosT,
+            y: wingY + side * wingSpan * sinT,
+          });
+          if (trail.length > 13) trail.shift();
+          if (trail.length > 2) {
+            c.save();
+            c.globalCompositeOperation = "lighter";
+            c.lineCap = "round";
+            for (let ti = 1; ti < trail.length; ti++) {
+              const u = ti / trail.length;
+              c.globalAlpha = u * u * boostAlpha;
+              c.strokeStyle = ti > trail.length - 4 ? "#eafffb" : glow;
+              c.lineWidth = Math.max(1.2, sc * 0.026 * u);
+              c.beginPath();
+              c.moveTo(trail[ti - 1].x, trail[ti - 1].y);
+              c.lineTo(trail[ti].x, trail[ti].y);
+              c.stroke();
+            }
+            c.restore();
+          }
+        }
+      } else if (this.contrails[0].length || this.contrails[1].length) {
+        this.contrails[0].length = 0;
+        this.contrails[1].length = 0;
+      }
+
+      /* 超频/加速全息残影（Additive 霓虹拖尾） */
       if (hasSprite && !this.reduce && (r.air || r.surge > 0.18)) {
-        const ghostStrength = r.air ? 0.36 : clamp(r.surge) * 0.28;
+        const ghostStrength = r.air ? 0.34 : clamp(r.surge) * 0.26;
         for (let gIdx = 2; gIdx >= 1; gIdx--) {
           c.save();
+          c.globalCompositeOperation = "lighter";
           c.translate(
             x - r.lean * sc * 0.07 * gIdx,
             ry + bobY + sc * 0.035 * gIdx,
@@ -4088,32 +4443,65 @@ export function bootGame() {
       c.rotate(tilt);
       c.scale(sx, sy);
 
-      /* 超频全息能量翼（在角色背后绘制，载具皮肤自带外观时不叠加） */
-      if (flying && !hasSprite) {
+      /* 超频全息能量翼（Additive 辉光，所有角色超频滑翔时在背后绽放） */
+      if (flying) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        if (hasSprite) c.globalAlpha = 0.62;
         drawCyberWings(c, drawW, drawH, t, accent, glow);
+        c.restore();
       }
 
-      /* 载具推进尾焰（载具皮肤自带外观时不叠加） */
+      /* 载具推进尾焰（飞行角色常驻双联 Additive 离子尾焰，随速度/超频动态伸缩） */
       if (
-        !hasSprite &&
-        (motion === "aircraft" ||
-          (motion === "tank" && (r.jump > 0.1 || flying)))
+        motion === "aircraft" ||
+        (motion === "tank" && (r.jump > 0.1 || flying))
       ) {
-        drawJetPlumes(
-          c,
-          drawW,
-          drawH,
-          t,
-          cfg.thrusters,
-          glow,
-          r.air ? 1 : r.surge > 0.1 ? 0.8 : 0.45,
-        );
+        const jetPower = r.air
+          ? 1.05
+          : r.surge > 0.1
+            ? 0.85
+            : 0.48 + clamp((r.speed - 18) / 26) * 0.32;
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        drawJetPlumes(c, drawW, drawH, t, cfg.thrusters, glow, jetPower);
+        c.restore();
       }
 
       if (hasSprite) {
         if (cfg.filter) c.filter = cfg.filter;
         drawSpriteFrame(c, sprite, cfg, frameIdx, drawW, drawH, anchorY);
         if (cfg.filter) c.filter = "none";
+        /* 受击 / 格挡角色轮廓闪白（复用离屏画布 source-atop，零逐帧分配） */
+        if (this.flashT > 0 && !this.reduce) {
+          const fs = 160;
+          if (!this.flashCv) {
+            this.flashCv = document.createElement("canvas");
+            this.flashCv.width = fs;
+            this.flashCv.height = fs;
+          }
+          const fc = this.flashCv.getContext("2d");
+          fc.clearRect(0, 0, fs, fs);
+          fc.save();
+          fc.translate(fs * 0.5, fs * anchorY);
+          drawSpriteFrame(fc, sprite, cfg, frameIdx, fs, fs, anchorY);
+          fc.globalCompositeOperation = "source-atop";
+          fc.fillStyle = this.flashCol;
+          fc.fillRect(-fs, -fs, fs * 2, fs * 2);
+          fc.restore();
+          c.save();
+          c.globalCompositeOperation = "lighter";
+          c.globalAlpha =
+            clamp(this.flashT / Math.max(0.01, this.flashDur)) * 0.85;
+          c.drawImage(
+            this.flashCv,
+            -drawW * 0.5,
+            -drawH * anchorY,
+            drawW,
+            drawH,
+          );
+          c.restore();
+        }
       } else {
         /* 图片加载完成前的平滑兜底 */
         let h = sc * 0.94,
@@ -4184,7 +4572,7 @@ export function bootGame() {
           streak: i % 2 === 0,
         });
       }
-      if (this.bits.length > 90) this.bits.splice(0, this.bits.length - 90);
+      if (this.bits.length > 150) this.bits.splice(0, this.bits.length - 150);
     }
     /* 数值飘字：白描边 + 加粗斜体，撞击扣分与加分都直接在视线焦点弹出 */
     float(text, col, scale = 1) {
@@ -4211,7 +4599,38 @@ export function bootGame() {
         Math.abs(this.bank) * 0.82,
         0.1 + clamp((r.speed - 18) / 34),
       );
+      /* 地面透视冲击波环（落地 / 格挡 / 加速 / 超频 / 粉碎 / 复活） */
+      if (!this.reduce && this.waves.length) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        for (const wv of this.waves) {
+          wv.life += dt;
+          const u = clamp(wv.life / wv.duration);
+          const ease = 1 - Math.pow(1 - u, 3);
+          const rx = lerp(wv.r0, wv.r1, ease);
+          const ry = rx * 0.28;
+          const al = (1 - u) * 0.85;
+          c.globalAlpha = al;
+          c.strokeStyle = wv.col;
+          c.lineWidth = Math.max(1.5, this.unit * 0.11 * (1 - u * 0.65));
+          c.beginPath();
+          c.ellipse(wv.x, wv.y, rx, ry, 0, 0, tau);
+          c.stroke();
+          c.globalAlpha = al * 0.75;
+          c.strokeStyle = "#eafffb";
+          c.lineWidth = Math.max(1, this.unit * 0.036 * (1 - u * 0.5));
+          c.beginPath();
+          c.ellipse(wv.x, wv.y, rx * 0.92, ry * 0.92, 0, 0, tau);
+          c.stroke();
+        }
+        c.restore();
+        this.waves = this.waves.filter((wv) => wv.life < wv.duration);
+      } else if (this.reduce && this.waves.length) {
+        this.waves = [];
+      }
       if (!this.reduce) {
+        c.save();
+        c.globalCompositeOperation = "lighter";
         c.globalAlpha = rush * 0.55;
         for (let j = 0; j < 28; j++) {
           let a = j * 2.4,
@@ -4230,7 +4649,7 @@ export function bootGame() {
               clamp(f * 2 - 1) * 2.4 + 0.3,
             );
         }
-        c.globalAlpha = 1;
+        c.restore();
       }
       if (!this.reduce) {
         /* 压弯 / 滑铲 / 冲刺时从脚底迸出赛博霓虹电火花 */
@@ -4273,6 +4692,8 @@ export function bootGame() {
             streak: true,
           });
         }
+        c.save();
+        c.globalCompositeOperation = "lighter";
         for (let b of this.bits) {
           b.life += dt;
           b.x += b.vx * dt;
@@ -4280,7 +4701,22 @@ export function bootGame() {
           b.vy += this.unit * 4.2 * dt;
           const al = clamp(1 - b.life / b.duration);
           c.globalAlpha = al;
-          if (b.streak) {
+          if (b.shape === "shard" || b.shape === "wire") {
+            b.rot = (b.rot || 0) + (b.vrot || 8) * dt;
+            const s = b.size * (0.65 + 0.35 * al);
+            c.save();
+            c.translate(b.x, b.y);
+            c.rotate(b.rot);
+            if (b.shape === "wire") {
+              c.strokeStyle = b.col;
+              c.lineWidth = Math.max(1.4, s * 0.22);
+              c.strokeRect(-s * 0.5, -s * 0.5, s, s);
+            } else {
+              c.fillStyle = b.col;
+              c.fillRect(-s * 0.5, -s * 0.5, s, s * 0.78);
+            }
+            c.restore();
+          } else if (b.streak) {
             this.line(
               b.x,
               b.y,
@@ -4301,7 +4737,7 @@ export function bootGame() {
             c.fill();
           }
         }
-        c.globalAlpha = 1;
+        c.restore();
       }
       this.bits = this.reduce
         ? []
@@ -4336,6 +4772,53 @@ export function bootGame() {
         c.textAlign = "start";
         c.textBaseline = "alphabetic";
         this.floats = this.floats.filter((f) => f.life < f.duration);
+      }
+      /* 赛博霓虹斜落雨丝（与湿滑路面倒影呼应，随速度与压弯倾斜） */
+      if (!this.reduce && this.rain.length) {
+        const slant = -this.bank * 0.45 - 0.14;
+        const spdScale = 1 + clamp((r.speed - 16) / 22) * 1.15;
+        const rCols = [this.glow || "#2ef5d0", this.accent || "#00a8ff", "#d9fbff"];
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        c.lineWidth = 1.15;
+        for (let i = 0; i < this.rain.length; i++) {
+          const drop = this.rain[i];
+          const vy = h * 1.05 * drop.spd * spdScale * dt;
+          drop.y += vy;
+          drop.x += vy * slant;
+          if (drop.y > h + drop.len) {
+            drop.y = -drop.len - Math.random() * h * 0.2;
+            drop.x = Math.random() * w;
+          } else if (drop.x < -30) {
+            drop.x = w + 20;
+          } else if (drop.x > w + 30) {
+            drop.x = -20;
+          }
+          c.globalAlpha = 0.09 + 0.08 * drop.spd;
+          c.strokeStyle = rCols[drop.cIdx];
+          c.beginPath();
+          c.moveTo(drop.x, drop.y);
+          c.lineTo(drop.x + drop.len * slant, drop.y + drop.len);
+          c.stroke();
+        }
+        c.restore();
+      }
+      /* 阶段切换全屏赛博扫描波 */
+      if (!this.reduce && this.stageWave > 0) {
+        const u = 1 - this.stageWave;
+        const sy = h * (1 - u * 1.15);
+        const bandH = h * 0.14;
+        c.save();
+        c.globalCompositeOperation = "lighter";
+        const sg = c.createLinearGradient(0, sy - bandH, 0, sy + bandH * 0.4);
+        sg.addColorStop(0, "rgba(0,0,0,0)");
+        sg.addColorStop(0.55, (this.glow || "#2ef5d0") + "55");
+        sg.addColorStop(0.85, "#eafffb88");
+        sg.addColorStop(1, "rgba(0,0,0,0)");
+        c.globalAlpha = this.stageWave * 0.9;
+        c.fillStyle = sg;
+        c.fillRect(0, sy - bandH, w, bandH * 1.4);
+        c.restore();
       }
       if (r.bump > 0.29) {
         c.fillStyle = "rgba(255,42,109," + (r.bump - 0.29) * 1.35 + ")";
@@ -4503,6 +4986,17 @@ export function bootGame() {
       this.r = r;
       this.m = r.meters;
       this.t = r.clock;
+      const st = r.stage % 3;
+      if (st !== this.curStage) {
+        this.prevStage = this.curStage;
+        this.curStage = st;
+        this.stageBlend = this.reduce ? 1 : 0;
+      } else if (this.stageBlend < 1) {
+        this.stageBlend = Math.min(1, this.stageBlend + dt / 1.25);
+      }
+      if (this.stageWave > 0)
+        this.stageWave = Math.max(0, this.stageWave - dt * 1.35);
+      if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt);
       let m = this.m,
         alt = r.alt;
       this.camera = this.pose(m);
@@ -4535,9 +5029,16 @@ export function bootGame() {
         next + (r.corner.started ? L + 101 * Math.pow(clamp(-next / L), 2) : 0),
       );
       const hurry = clamp((r.speed - 16) / 18);
-      this.eye = 13.8 + alt * 1.3 + hurry * 0.59;
+      const surge = clamp(r.surge);
+      /* 动态 FOV 纵深拉伸：高速与加速冲刺时地平线微压、镜头略微拉远放大速度感 */
+      this.eye = 13.8 + alt * 1.3 + hurry * 0.65 + surge * 0.85;
       this.horizon =
-        h * (0.316 - 0.032 * alt + 0.009 * this.hump - 0.021 * r.danger);
+        h *
+        (0.316 -
+          0.032 * alt -
+          0.012 * surge +
+          0.009 * this.hump -
+          0.021 * r.danger);
       this.deckY =
         h *
         (0.816 +
@@ -4561,7 +5062,12 @@ export function bootGame() {
       if (!this.reduce) {
         const shake = r.shake * 8,
           tilt = this.bank * 0.046 + r.lean * 0.007,
-          zoom = 1 + Math.abs(tilt) * Math.max(w / h, h / w) + r.shake * 0.034;
+          zoom =
+            1 +
+            Math.abs(tilt) * Math.max(w / h, h / w) +
+            r.shake * 0.034 +
+            surge * 0.028 +
+            hurry * 0.012;
         c.translate(
           w / 2 + shake * Math.sin(this.t * 88),
           h / 2 + shake * Math.cos(this.t * 63),
@@ -4736,6 +5242,7 @@ export function bootGame() {
     credited = 0,
     before = 0,
     from = 0,
+    hitstop = 0,
     loopId,
     runId = null,
     chargeError = "";
@@ -5102,43 +5609,47 @@ export function bootGame() {
     const moves = touch()
       ? ["左右滑动", "上滑或轻点", "向下滑动"]
       : ["← →  或  A D", "↑  或  W", "↓  或  S"];
-    return '<div class="termTag">// RELEASE_MANUAL · 1000M</div>' +
-        '<div class="howgrid">' +
-        [
-          ["box", "绕开临时需求"],
-          ["crab", "跳过 P1 BUG"],
-          ["bar", "俯身过杆"],
-        ]
-          .map(
-            ([pic, label], i) =>
-              "<div>" +
-              (i === 2 ? '<div class="pole"><i>↓</i></div>' : img(pic)) +
-              "<b>" +
-              label +
-              "</b><span>" +
-              moves[i] +
-              "</span></div>",
-          )
-          .join("") +
-        "</div>" +
-        '<div class="tipslist"><p>' +
-        img("fish") +
-        "<span>每次发布要消耗 <b>50</b> T币费用；局内每秒固定消耗 <b>3</b> T币（部分角色技能会有缩放倍数效果）。归零立即发布中断！</span></p>" +
-        "<p>" +
-        img("captain") +
-        "<span><b>P0 BUG</b> 在身后紧追，一旦追上就会发布失败，游戏结束！</span></p>" +
-        "<p>" +
-        img("crab") +
-        "<span>撞上 <b>P1 BUG</b> 或「<b>临时需求</b>」扣除 <b>10</b> T币并拉近追击距离！护盾可抵挡一次拦截。</span></p>" +
-        '<p><span class="turnDemo">↱</span><span>全息转向牌亮起时，' +
-        (touch()
-          ? "向指定方向滑动，或轻点对应半边屏幕"
-          : "再按一次对应的左右方向键") +
-        "。错过弯道就会偏离发布通道。</span></p>" +
-        '<p><span class="turnDemo">Ⅱ</span><span>' +
-        (touch() ? "点右上角暂停键" : "按 <b>空格</b> 暂停 / 继续（P 或 Esc 同样可用）") +
-        "，暂停期间不消耗 T币。</span></p>" +
-        '<p><span class="turnDemo">1K</span><span>冲刺上线最后一公里，到达 <b>1000m</b> 即视为发布成功！榜单按进度 → 剩余T币 → 上榜时间排序。</span></p></div>';
+    return (
+      '<div class="termTag">// RELEASE_MANUAL · 1000M</div>' +
+      '<div class="howgrid">' +
+      [
+        ["box", "绕开临时需求"],
+        ["crab", "跳过 P1 BUG"],
+        ["bar", "俯身过杆"],
+      ]
+        .map(
+          ([pic, label], i) =>
+            "<div>" +
+            (i === 2 ? '<div class="pole"><i>↓</i></div>' : img(pic)) +
+            "<b>" +
+            label +
+            "</b><span>" +
+            moves[i] +
+            "</span></div>",
+        )
+        .join("") +
+      "</div>" +
+      '<div class="tipslist"><p>' +
+      img("fish") +
+      "<span>每次发布要消耗 <b>50</b> T币费用；局内每秒固定消耗 <b>3</b> T币（部分角色技能会有缩放倍数效果）。归零立即发布中断！</span></p>" +
+      "<p>" +
+      img("captain") +
+      "<span><b>P0 BUG</b> 在身后紧追，一旦追上就会发布失败，游戏结束！</span></p>" +
+      "<p>" +
+      img("crab") +
+      "<span>撞上 <b>P1 BUG</b> 或「<b>临时需求</b>」扣除 <b>10</b> T币并拉近追击距离！护盾可抵挡一次拦截。</span></p>" +
+      '<p><span class="turnDemo">↱</span><span>全息转向牌亮起时，' +
+      (touch()
+        ? "向指定方向滑动，或轻点对应半边屏幕"
+        : "再按一次对应的左右方向键") +
+      "。错过弯道就会偏离发布通道。</span></p>" +
+      '<p><span class="turnDemo">Ⅱ</span><span>' +
+      (touch()
+        ? "点右上角暂停键"
+        : "按 <b>空格</b> 暂停 / 继续（P 或 Esc 同样可用）") +
+      "，暂停期间不消耗 T币。</span></p>" +
+      '<p><span class="turnDemo">1K</span><span>冲刺上线最后一公里，到达 <b>1000m</b> 即视为发布成功！榜单按进度 → 剩余T币 → 上榜时间排序。</span></p></div>'
+    );
   }
   /* 首次点「开始发布」：先看操作指南，确认后才真正入局；看过一次不再弹 */
   function firstRunGuide() {
@@ -5146,7 +5657,8 @@ export function bootGame() {
     popup(
       "guide",
       "发布操作指南",
-      guideHTML() + '<button class="gold mainBtn" id="guideGo">知道啦，开始发布</button>',
+      guideHTML() +
+        '<button class="gold mainBtn" id="guideGo">知道啦，开始发布</button>',
     );
     $("guideGo").onclick = () => {
       soundClick();
@@ -6142,6 +6654,9 @@ export function bootGame() {
                 ? "断连"
                 : "障碍";
         painter.burst(name, 19);
+        painter.triggerFlash("#ffffff", 0.14);
+        painter.wave("#ff2a6d", 1.7);
+        if (!painter.reduce) hitstop = Math.max(hitstop, 0.055);
         painter.float(
           obsLabel + " -" + Ride.bugHitTokenCost + " T币",
           kind === "crab" ? "#ffb43c" : "#ff2a6d",
@@ -6156,8 +6671,13 @@ export function bootGame() {
         );
         break;
       }
+      case "smash":
+        painter.smashBurst(o);
+        if (!painter.reduce) hitstop = Math.max(hitstop, 0.022);
+        break;
       case "land":
         painter.burst(name, 5);
+        painter.wave(painter.glow || "#2ef5d0", 1.15);
         break;
       case "leap":
         painter.burst("land", 4);
@@ -6178,6 +6698,7 @@ export function bootGame() {
       case "launch":
         banner("超频冲刺！", 1.1);
         painter.burst(name, 23);
+        painter.wave("#38f9d7", 2.4);
         break;
       case "shield":
         painter.float("护盾 +1", "#38f9d7", 0.9);
@@ -6187,6 +6708,9 @@ export function bootGame() {
         painter.float("护盾抵消", "#38f9d7", 0.95);
         banner("挡住了！", 0.62);
         painter.burst(name, 22);
+        painter.triggerFlash("#38f9d7", 0.12);
+        painter.wave("#38f9d7", 2.0);
+        if (!painter.reduce) hitstop = Math.max(hitstop, 0.035);
         break;
       case "bonus":
         painter.float("+5 T币", "#fcee0a", 0.92);
@@ -6198,12 +6722,14 @@ export function bootGame() {
         break;
       case "boost":
         painter.burst("land", 20);
+        painter.wave("#00f0ff", 1.9);
         painter.float("加速！", "#00f0ff", 0.9);
         banner("加速！", 0.6);
         break;
       case "stage":
         bank();
         banner(o, 1.32);
+        painter.stageWave = 1;
         break;
       case "warning":
         lastCue = lastBanner = 0;
@@ -6225,9 +6751,11 @@ export function bootGame() {
         $("revive").hidden = false;
         lastRevive = run.clock + 2.3;
         painter.burst("perfect", 26);
+        painter.wave("#38f9d7", 2.6);
         break;
       case "overclock":
         painter.burst("clear", 14);
+        painter.wave(painter.accent || "#38f9d7", 2.5);
         banner("超频 " + o.tier + " 档 · 速度 ×" + o.mul.toFixed(1), 1.42);
         break;
       case "lock":
@@ -6242,10 +6770,18 @@ export function bootGame() {
       case "exit":
         bank();
         break;
+      case "finish-zone":
+        lastCue = lastBanner = 0;
+        banner("终点站就在前方 · 全速冲刺！", 1.9);
+        painter.burst("clear", 26);
+        break;
       case "victory":
         lastCue = lastBanner = 0;
         score.run(false);
-        painter.burst("perfect", 30);
+        banner("发布成功！最后一公里完成！", 2.2);
+        painter.burst("perfect", 60);
+        setTimeout(() => painter.burst("perfect", 40), 220);
+        setTimeout(() => painter.burst("clear", 46), 460);
         break;
       case "caught":
         lastCue = lastBanner = 0;
@@ -6530,12 +7066,17 @@ export function bootGame() {
   }
   function animate(ms) {
     if (state !== "riding") return;
-    const dt =
-      clamp((ms - from) * 0.001, 0, 0.074) * (run.recovery > 0 ? 0.56 : 1);
+    const rawDt = clamp((ms - from) * 0.001, 0, 0.074);
     from = ms;
-    const steps = Math.max(1, Math.ceil(dt * 90));
-    for (let i = 0; i < steps; i++) run.tick(dt / steps);
-    painter.draw(run, dt);
+    if (hitstop > 0) {
+      hitstop = Math.max(0, hitstop - rawDt);
+      painter.draw(run, rawDt * 0.25);
+    } else {
+      const dt = rawDt * (run.recovery > 0 ? 0.56 : 1);
+      const steps = Math.max(1, Math.ceil(dt * 90));
+      for (let i = 0; i < steps; i++) run.tick(dt / steps);
+      painter.draw(run, dt);
+    }
     ui();
     score.update(run);
     if (state === "riding") loopId = requestAnimationFrame(animate);
@@ -6662,13 +7203,10 @@ export function bootGame() {
           saves.wallet = ticket.wallet;
           save();
         }
-        /* 克劳德首用即被服务器封禁：本地同步标记；已申诉解封的账号不再重复封禁 */
-        if (
-          char.id === "claude" &&
-          !saves.claudeBanned &&
-          !saves.claudeUnbannedAt
-        ) {
+        /* 克劳德每用一次就被封一次：本次出战立刻标记，需再次申诉解锁 */
+        if (char.id === "claude" && !saves.claudeBanned) {
           saves.claudeBanned = true;
+          saves.claudeUnbannedAt = "";
           save();
         }
         reflect();
@@ -6789,8 +7327,8 @@ export function bootGame() {
     $("hud").hidden = false;
     painter.character = char;
     painter.clothes(char.skin);
-    painter.bits = [];
-    painter.floats = [];
+    hitstop = 0;
+    painter.resetFx();
     painter.resize();
     painter.draw(run, 0);
     ui();
@@ -6844,6 +7382,24 @@ export function bootGame() {
     playOn();
   }
   $("pauseBtn").onclick = pause;
+  /* 成功结算金色彩带：纯 CSS 动画，不额外拉资源 */
+  function confettiHTML() {
+    const cols = ["#fcee0a", "#00f0ff", "#ff2a6d", "#ffffff"];
+    let html = '<div class="victoryConfetti" aria-hidden="true">';
+    for (let i = 0; i < 24; i++) {
+      html +=
+        '<i style="left:' +
+        ((4 + i * 4.1) % 96) +
+        "%;background:" +
+        cols[i % cols.length] +
+        ";animation-delay:" +
+        ((i % 7) * 0.13).toFixed(2) +
+        "s;animation-duration:" +
+        (1.6 + (i % 5) * 0.22).toFixed(2) +
+        's"></i>';
+    }
+    return html + "</div>";
+  }
   function finish(crash) {
     cancelCountdown();
     state = "result";
@@ -6883,7 +7439,8 @@ export function bootGame() {
     popup(
       win ? "result victory" : "result",
       text,
-      tag +
+      (win ? confettiHTML() : "") +
+        tag +
         heroDist +
         '<div class="flavor">' +
         (best ? "新纪录 · " : "") +
@@ -6919,6 +7476,8 @@ export function bootGame() {
   }
   function home() {
     finger = null;
+    hitstop = 0;
+    painter.resetFx();
     cancelCountdown();
     closePopup();
     score.run(false);
@@ -6959,10 +7518,7 @@ export function bootGame() {
       ArrowDown: "duck",
       KeyS: "duck",
     }[e.code];
-    if (
-      e.repeat &&
-      (a || ["Escape", "KeyP", "Space"].includes(e.code))
-    ) {
+    if (e.repeat && (a || ["Escape", "KeyP", "Space"].includes(e.code))) {
       e.preventDefault();
       return;
     }

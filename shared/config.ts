@@ -166,18 +166,10 @@ export function maxTokensForDistance(
   const d = Math.max(0, distance);
   const revived = options.revived ?? true;
   const comboBonus = options.comboBonus ?? 10;
-  const drainMultiplier = options.tokenDrainMultiplier ?? 0.5;
   const effectiveDistance = Math.min(d, 200) * 1.6 + Math.max(0, d - 200) * 0.95;
   const pickupCap = Math.ceil(effectiveDistance * (1 + comboBonus * 0.06));
-  const drainFloor =
-    !revived && typeof options.elapsed === 'number' && Number.isFinite(options.elapsed)
-      ? Math.floor(
-          Math.max(0, options.elapsed - GAME_CONFIG.elapsedTolerance) *
-            GAME_CONFIG.tokenDrainPerSec *
-            drainMultiplier *
-            0.6,
-        )
-      : 0;
+  /* 只按距离给上限：暂停、切后台、网络等待都会拉长墙钟时长，
+     用墙钟反推消耗会把合法成绩误判成作弊，因此不再扣减时长项。 */
   const base = GAME_CONFIG.initialTokens + (revived ? GAME_CONFIG.reviveTokens : 0);
-  return Math.max(base, base + pickupCap - drainFloor + 55);
+  return Math.max(base, base + pickupCap + 55);
 }
