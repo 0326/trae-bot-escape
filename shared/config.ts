@@ -1,0 +1,183 @@
+/**
+ * 游戏规则常量：客户端玩法与服务端校验共用同一份数值。
+ * 任何影响「发布进度 / Token / 角色倍率」的数值改动都应该只改这里，避免两端漂移。
+ */
+
+/** 线上 Web 入口 origin：端内 ui:// 对话卡片拼接头像代理等绝对地址时使用 */
+export const WEB_ORIGIN = 'https://traebot.traesite.cn';
+
+export const GAME_CONFIG = {
+  /** 发布目标距离（m） */
+  goalMeters: 1000,
+  /** 每个阶段对应的发布进度（m） */
+  stageMeters: 100,
+  /** 发布阶段总数（索引 0..9） */
+  stageCount: 10,
+  /** 初始 Token */
+  initialTokens: 50,
+  /** 免费复活补给 Token */
+  reviveTokens: 50,
+  /** 每秒 Token 消耗 */
+  tokenDrainPerSec: 3,
+  /** 撞击 Bug 扣除 Token */
+  bugHitTokenCost: 10,
+  /** 基础发布速度（m/s），即 100m / 60s */
+  baseProgressSpeed: 100 / 60,
+  /** 每阶段发布速度倍率 */
+  progressAccel: 1.2,
+  /** 每阶段视觉推进倍率 */
+  visualAccel: 1.07,
+  /** 角色速度倍率上限（开飞机 ×2） */
+  maxCharacterSpeedMultiplier: 2,
+  /** 角色 Token 消耗倍率上限（开飞机 ×1.5） */
+  maxTokenDrainMultiplier: 1.5,
+  /** 单局最长时长（秒），超过即视为异常会话 */
+  maxRunSeconds: 900,
+  /** 单局最短时长（秒），防秒交刷分 */
+  minRunSeconds: 1.5,
+  /** 客户端自报时长与服务器会话时长的容差（秒） */
+  elapsedTolerance: 12,
+} as const;
+
+/**
+ * Token 经济：钱包是账号级的累计余额（可跨局、可跨天），
+ * 与单局内的「剩余 Token」是两套数值，互不覆盖。
+ */
+export const ECONOMY = {
+  /** 新账号初始 Token 余额 */
+  initialWallet: 100,
+  /** 每局开始从钱包扣除的入场费 */
+  runEntryCost: 50,
+  /** 花 Token 复活一次的价格 */
+  reviveCost: 50,
+  /** 每日签到奖励 */
+  checkinBase: 50,
+  /** 签到记录保留天数（签到日历用） */
+  checkinDays: 14,
+  /** 完成 1000m 的额外奖励 */
+  clearBonus: 50,
+} as const;
+
+/** 管理后台可见账号（克劳德申诉看板只对该 uid 显示入口） */
+export const ADMIN_UID = '4255565519531212';
+
+/** 使用一次即永久封禁的角色 id */
+export const BAN_ONCE_CHARACTER = 'claude';
+
+/** 角色解锁价格（Token），未列出的角色默认免费 */
+export const CHARACTER_PRICES: Record<string, number> = {
+  trae: 0,
+  jet: 200,
+  beta: 200,
+  doubao: 150,
+  seed: 150,
+  deepseek: 200,
+  gpt: 250,
+  claude: 300,
+};
+
+/** 角色服务端校验数值：与前端 assets.js 保持一致 */
+export type CharacterStats = {
+  speedMultiplier: number;
+  tokenDrainMultiplier: number;
+  revives: number;
+  comboBonus: number;
+};
+
+export const CHARACTER_STATS: Record<string, CharacterStats> = {
+  trae: { speedMultiplier: 1, tokenDrainMultiplier: 1, revives: 0, comboBonus: 3 },
+  jet: { speedMultiplier: 2, tokenDrainMultiplier: 1.5, revives: 0, comboBonus: 3 },
+  beta: { speedMultiplier: 1, tokenDrainMultiplier: 1, revives: 1, comboBonus: 3 },
+  doubao: { speedMultiplier: 1, tokenDrainMultiplier: 1, revives: 0, comboBonus: 10 },
+  seed: { speedMultiplier: 1, tokenDrainMultiplier: 1, revives: 0, comboBonus: 3 },
+  deepseek: { speedMultiplier: 1, tokenDrainMultiplier: 0.5, revives: 0, comboBonus: 3 },
+  gpt: { speedMultiplier: 1.5, tokenDrainMultiplier: 1, revives: 0, comboBonus: 3 },
+  claude: { speedMultiplier: 2, tokenDrainMultiplier: 1, revives: 0, comboBonus: 3 },
+};
+
+/** 单局结算入账：本局剩余 Token 全额带回钱包，完成发布再加额外奖励 */
+export function runReward(tokens: number, cleared: boolean): number {
+  return Math.max(0, Math.floor(tokens)) + (cleared ? ECONOMY.clearBonus : 0);
+}
+
+/** 上海时区（UTC+8）的日期 key：YYYY-MM-DD，用于签到判定 */
+export function dayKey(at: Date = new Date()): string {
+  return new Date(at.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** 某阶段下的发布推进速度（m/s） */
+export function progressSpeedAt(stage: number, characterMultiplier = 1): number {
+  const index = Math.max(0, Math.min(GAME_CONFIG.stageCount - 1, Math.floor(stage) || 0));
+  return GAME_CONFIG.baseProgressSpeed * Math.pow(GAME_CONFIG.progressAccel, index) * characterMultiplier;
+}
+
+/** 走完指定发布距离所需的最短时间（秒），默认按最高角色倍率估算 */
+export function minElapsedForDistance(
+  distance: number,
+  characterMultiplier: number = GAME_CONFIG.maxCharacterSpeedMultiplier,
+): number {
+  let left = Math.max(0, Math.min(GAME_CONFIG.goalMeters, distance));
+  let stage = 0;
+  let time = 0;
+  while (left > 0 && stage < GAME_CONFIG.stageCount) {
+    const span = Math.min(left, GAME_CONFIG.stageMeters);
+    time += span / progressSpeedAt(stage, characterMultiplier);
+    left -= span;
+    stage += 1;
+  }
+  return time;
+}
+
+/** 给定服务端时长，理论可以完成的最大发布距离（m） */
+export function maxDistanceForElapsed(
+  elapsed: number,
+  characterMultiplier: number = GAME_CONFIG.maxCharacterSpeedMultiplier,
+): number {
+  let stage = 0;
+  let timeLeft = Math.max(0, elapsed);
+  let distance = 0;
+  while (stage < GAME_CONFIG.stageCount && distance < GAME_CONFIG.goalMeters) {
+    const speed = progressSpeedAt(stage, characterMultiplier);
+    const span = Math.min(GAME_CONFIG.stageMeters, GAME_CONFIG.goalMeters - distance);
+    const need = span / speed;
+    if (timeLeft < need) {
+      distance += speed * timeLeft;
+      break;
+    }
+    timeLeft -= need;
+    distance += span;
+    stage += 1;
+  }
+  return Math.min(GAME_CONFIG.goalMeters, distance);
+}
+
+export type TokenCapOptions = {
+  elapsed?: number;
+  revived?: boolean;
+  tokenDrainMultiplier?: number;
+  comboBonus?: number;
+};
+
+/** 剩余 Token 理论上限：按角色连击加成、是否复活与局内最低消耗动态收紧 */
+export function maxTokensForDistance(
+  distance: number,
+  options: TokenCapOptions = {},
+): number {
+  const d = Math.max(0, distance);
+  const revived = options.revived ?? true;
+  const comboBonus = options.comboBonus ?? 10;
+  const drainMultiplier = options.tokenDrainMultiplier ?? 0.5;
+  const effectiveDistance = Math.min(d, 200) * 1.6 + Math.max(0, d - 200) * 0.95;
+  const pickupCap = Math.ceil(effectiveDistance * (1 + comboBonus * 0.06));
+  const drainFloor =
+    !revived && typeof options.elapsed === 'number' && Number.isFinite(options.elapsed)
+      ? Math.floor(
+          Math.max(0, options.elapsed - GAME_CONFIG.elapsedTolerance) *
+            GAME_CONFIG.tokenDrainPerSec *
+            drainMultiplier *
+            0.6,
+        )
+      : 0;
+  const base = GAME_CONFIG.initialTokens + (revived ? GAME_CONFIG.reviveTokens : 0);
+  return Math.max(base, base + pickupCap - drainFloor + 55);
+}

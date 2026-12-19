@@ -1,0 +1,21 @@
+{
+  "name": "trae-bot-escape",
+  "version": "0.1.0",
+  "skills": "./skills/",
+  "description": "发布大冒险 TRAE Ver.：Token 经济、每日签到与云端大神榜的发布冲刺跑酷。",
+  "author": {
+    "name": "TRAE"
+  },
+  "i18n": {
+    "display_name": {
+      "en": "发布大冒险 TRAE Ver.",
+      "zh-cn": "发布大冒险 TRAE Ver.",
+      "ja": "发布大冒险 TRAE Ver."
+    },
+    "description": {
+      "en": "Release Adventure TRAE Ver.: a Token-economy sprint runner with daily check-in and a cloud leaderboard.",
+      "zh-cn": "发布大冒险 TRAE Ver.：入场消耗 Token、结算带回余额、每日签到领 Token 的发布冲刺跑酷。",
+      "ja": "发布大冒险 TRAE Ver.：Token を消費して出走し、デイリーチェックインとクラウドランキングを備えたランアクション。"
+    }
+  }
+}

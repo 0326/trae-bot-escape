@@ -1,0 +1,14 @@
+{
+  "app_id": "app_460e7db9-3605-4c56-9942-5bd88e69e68d",
+  "channel": "local",
+  "package_path": "./package",
+  "display": {
+    "name": "发布大冒险 TRAE Ver.",
+    "summary": "化身天选程序员，带着TRAE宝和他的伙伴们一起完成发布上线前的最后一公里！",
+    "description": "P0 BUG逼近，你作为被选中的程序员，带领 TRAE 宝和他的伙伴们一起并肩作战，跑酷在加班大道，完成发布前最后一公里吧！快来解锁开飞机的与开贝塔的TRAE 宝，以及迪普西克，小龙娘和克劳德等数码伙伴，登顶发布大神榜吧！",
+    "tags": ["跑酷", "排行榜", "趣味搞笑"]
+  },
+  "entry": {
+    "has_global_ui": true
+  }
+}

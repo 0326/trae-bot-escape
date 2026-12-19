@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "hosting_mode": "hosted",
+  "profile": {
+    "name": "发布大冒险 TRAE Ver.",
+    "summary": "化身天选程序员，带着TRAE宝和他的伙伴们一起完成发布上线前的最后一公里！",
+    "description": "P0 BUG逼近，你作为被选中的程序员，带领 TRAE 宝和他的伙伴们一起并肩作战，跑酷在加班大道，完成发布前最后一公里吧！快来解锁开飞机的与开贝塔的TRAE 宝，以及迪普西克，小龙娘和克劳德等数码伙伴，登顶发布大神榜吧！",
+    "tags": ["跑酷", "排行榜", "趣味搞笑"],
+    "category_ids": ["gaming_entertainment"],
+    "display_config": {
+      "recommended_queries": [
+        {
+          "description": "看大神榜排名",
+          "prompt": "打开发布大冒险 TRAE Ver.，看看现在的大神榜"
+        },
+        {
+          "description": "查我的 Token 余额",
+          "prompt": "帮我查一下发布大冒险里的 Token 余额和签到状态"
+        },
+        {
+          "description": "查第一名成绩",
+          "prompt": "帮我查一下大神榜第一名跑了多远"
+        }
+      ]
+    },
+    "icon_ref": "appimg:app-images:184cbbbf371f5828b392cf8f48779952f2348afb05670d1751bf40886f82164f:ffafad3644e635e3b5fbcbfa.webp",
+    "cover_ref": "appimg:app-images:4d889a137c7870d0ef2f758d34f08e7ef00421879f32ffd0475df7da71f698dc:1cab39e7e90497167e638db7.png"
+  },
+  "package": {
+    "descriptor_url": "/package/index.json"
+  },
+  "has_global_ui": true,
+  "enable_one_click_login": true
+}
