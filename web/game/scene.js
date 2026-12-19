@@ -1,8 +1,36 @@
 import { CHARACTERS } from "../assets.js";
-import { MONO, SIGN_FONT, CITY_ADS, SIGN_ADS, STAGE_SKY, STAGE_NEON, lerp, lerpHex, measuredWidth, clamp, tau } from "./constants.js";
+import { lerp, clamp, tau } from "./constants.js";
+import { drawCity, wetRoad } from "./city.js";
 import { Ride } from "./ride.js";
-import { images, skinSprites, makeRadialTex, makeTowerTex, getSkinConfig, loadSkinSprite, drawCyberWings, drawJetPlumes, drawSpriteFrame, drawTraeBot, drawBugChase, drawBugHead } from "./sprites.js";
+import {
+  images,
+  skinSprites,
+  makeRadialTex,
+  buffer,
+  light,
+  getSkinConfig,
+  loadSkinSprite,
+  drawCyberWings,
+  drawJetPlumes,
+  drawSpriteFrame,
+  drawTraeBot,
+  drawBugChase,
+} from "./sprites.js";
 import { installSceneVfx } from "./vfx.js";
+
+function path(c, points, fill, stroke, width) {
+  c.beginPath();
+  c.moveTo(points[0], points[1]);
+  for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  if (stroke) {
+    c.strokeStyle = stroke;
+    c.lineWidth = width;
+    c.stroke();
+  }
+}
 
 export class Scene {
   constructor(cv) {
@@ -22,13 +50,12 @@ export class Scene {
     this.stageBlend = 1;
     this.stageWave = 0;
     this.selected = -1;
+    this.rims = new Map();
     this.glanceT = 0;
     this.glanceDir = 1;
     this.character = CHARACTERS[0];
     this.resize();
-    this.reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    this.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
   resize() {
     const w = (this.w = window.innerWidth),
@@ -38,35 +65,31 @@ export class Scene {
       window.devicePixelRatio || 1,
       Math.sqrt(2650000 / (w * h)),
     );
-    this.safeTop =
-      typeof getComputedStyle === "function"
-        ? parseFloat(
-            getComputedStyle(document.documentElement).getPropertyValue(
-              "--safe-top",
-            ),
-          ) || 0
-        : 0;
     this.cv.width = Math.round(w * ratio);
     this.cv.height = Math.round(h * ratio);
     this.c.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.c.imageSmoothingEnabled = true;
     this.c.lineJoin = "round";
     this.c.lineCap = "round";
-    /* 逐帧复用：天空/地平线渐变按尺寸+阶段缓存，红晕与楼体贴图只创建一次 */
-    this.skyKey = "";
-    this.hzKey = "";
-    this.skyGrad = null;
-    this.hzGrad = null;
+    this.asphalt = this.c.createLinearGradient(0, h * 0.31, 0, h);
+    this.asphalt.addColorStop(0, "#346c80");
+    this.asphalt.addColorStop(0.19, "#102d44");
+    this.asphalt.addColorStop(0.48, "#0c1c32");
+    this.asphalt.addColorStop(1, "#040b19");
+    this.mist = this.c.createLinearGradient(0, h * 0.3, 0, h * 0.43);
+    this.mist.addColorStop(0, "#8fcce3");
+    this.mist.addColorStop(0.35, "#78b8d9ce");
+    this.mist.addColorStop(0.64, "#5da1b745");
+    this.mist.addColorStop(1, "#529fd500");
     this.radarR = Math.hypot(w, h) * 0.53;
     this.vignette = makeRadialTex(256, [
       [0, "rgba(255,46,99,0)"],
       [0.54, "rgba(255,46,99,0)"],
       [1, "rgba(255,46,99,1)"],
     ]);
-    this.towerTex = this.towerTex || makeTowerTex();
     /* 赛博霓虹雨滴定长对象池 */
     this.rain.length = 0;
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < clamp(Math.round((w * h) / 11200), 34, 124); i++) {
       this.rain.push({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -78,8 +101,8 @@ export class Scene {
   }
   clothes(n) {
     if (this.selected === n) return;
-    for (const k of ["shadow", "foam", "aura", "goldAura"])
-      this[k] = images[k];
+    for (const k of ["shadow", "aura"]) this[k] = images[k];
+    this.rims.clear();
     this.skin = n;
     this.selected = n;
     loadSkinSprite(n).catch(() => {});
@@ -172,8 +195,7 @@ export class Scene {
       depth = dx * this.sa + dz * this.ca;
     const k = this.eye / Math.max(this.eye * 0.32, this.eye + depth),
       s = this.lane * k;
-    let surface =
-      (this.hump - Math.sin((this.m + d) * 0.056)) * 0.012 * this.h;
+    let surface = (this.hump - Math.sin((this.m + d) * 0.056)) * 0.012 * this.h;
     return {
       x: this.w * 0.5 + (lateral / 3.36 - this.follow) * s,
       y: this.horizon + (this.deckY - this.horizon + surface) * k,
@@ -182,380 +204,26 @@ export class Scene {
       v: this.unit * k,
     };
   }
-  ocean() {
-    const { c, w, h, horizon: hz, t } = this;
-    const cur = this.curStage;
-    const prev = this.prevStage;
-    const blend = clamp(this.stageBlend);
-    const skyA = STAGE_SKY[prev],
-      skyB = STAGE_SKY[cur];
-    const neonA = STAGE_NEON[prev],
-      neonB = STAGE_NEON[cur];
-    const sky = [
-      lerpHex(skyA[0], skyB[0], blend),
-      lerpHex(skyA[1], skyB[1], blend),
-      lerpHex(skyA[2], skyB[2], blend),
-    ];
-    const neon = [
-      lerpHex(neonA[0], neonB[0], blend),
-      lerpHex(neonA[1], neonB[1], blend),
-    ];
-    const qStep = blend >= 1 ? 24 : Math.round(blend * 24);
-    /* 深空赛博天穹 + 底部深渊（过渡期按 24 步量化平滑插值，稳态阶段缓存复用） */
-    const skyKey =
-      (blend >= 1 ? String(cur) : prev + ">" + cur + "@" + qStep) + "|" + h;
-    if (this.skyKey !== skyKey) {
-      const g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, sky[0]);
-      g.addColorStop(0.32, sky[1]);
-      g.addColorStop(0.46, sky[2]);
-      g.addColorStop(0.52, "#040b14");
-      g.addColorStop(1, "#02060c");
-      this.skyKey = skyKey;
-      this.skyGrad = g;
-    }
-    c.fillStyle = this.skyGrad;
-    c.fillRect(0, 0, w, h);
-
-    /* 地平线体积光晕（1×64 渐变纹理复用，支持阶段配色平滑过渡） */
-    const hzKey = blend >= 1 ? String(cur) : prev + ">" + cur + "@" + qStep;
-    if (this.hzKey !== hzKey) {
-      const cv = this.hzTex || document.createElement("canvas");
-      cv.width = 1;
-      cv.height = 64;
-      const ct = cv.getContext("2d");
-      ct.clearRect(0, 0, 1, 64);
-      const hg = ct.createLinearGradient(0, 0, 0, 64);
-      hg.addColorStop(0, "rgba(0,0,0,0)");
-      hg.addColorStop(0.62, neon[0] + "55");
-      hg.addColorStop(0.82, neon[1] + "28");
-      hg.addColorStop(1, "rgba(0,0,0,0)");
-      ct.fillStyle = hg;
-      ct.fillRect(0, 0, 1, 64);
-      this.hzKey = hzKey;
-      this.hzTex = cv;
-    }
-    c.drawImage(this.hzTex, 0, hz - h * 0.14, w, h * 0.22);
-
-    /* 远景赛博体积探照光柱（Additive 缓慢摆动，增强城市夜景纵深） */
-    if (!this.reduce) {
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      for (let b = 0; b < 3; b++) {
-        const bx = w * (0.18 + b * 0.32);
-        const sway = Math.sin(t * (0.34 + b * 0.11) + b * 2.1) * w * 0.16;
-        const topW = w * (0.045 + (b % 2) * 0.025);
-        const bg = c.createLinearGradient(bx, hz + h * 0.02, bx + sway, 0);
-        bg.addColorStop(0, (b % 2 === 0 ? neon[0] : neon[1]) + "24");
-        bg.addColorStop(0.55, (b % 2 === 0 ? neon[0] : neon[1]) + "0c");
-        bg.addColorStop(1, "rgba(0,0,0,0)");
-        c.fillStyle = bg;
-        c.beginPath();
-        c.moveTo(bx - w * 0.012, hz + h * 0.02);
-        c.lineTo(bx + w * 0.012, hz + h * 0.02);
-        c.lineTo(bx + sway + topW, 0);
-        c.lineTo(bx + sway - topW, 0);
-        c.closePath();
-        c.fill();
-      }
-      c.restore();
-    }
-
-    /* 远景星点与数据微粒 */
-    for (let j = 0; j < 56; j++) {
-      const sx = (((j * 79.31) % 97) / 97) * w,
-        sy = (((j * 53.7) % 61) / 61) * hz * 0.86;
-      const a = 0.12 + 0.55 * Math.abs(Math.sin(t * 0.75 + j * 1.7));
-      c.globalAlpha = a;
-      c.fillStyle = j % 5 === 0 ? neon[0] : j % 9 === 0 ? neon[1] : "#cdeeff";
-      const sz = Math.max(1, h * 0.0016 * (1 + (j % 2)));
-      c.fillRect(sx, sy, sz, sz);
-    }
-    c.globalAlpha = 1;
-
-    /* 远景赛博巨城天际线剪影 */
-    const pan = clamp(
-      0.5 + Math.sin(this.view * 0.92 + this.m * 0.003 - 1.65) * 0.4,
-      0.06,
-      0.94,
+  // 同一比例在远、近两条截面上均从左向右插值，弯道上也保持同向。
+  stripe(a, b, p, q, lo, hi, color) {
+    this.quad(
+      color,
+      lerp(a.x, b.x, lo),
+      lerp(a.y, b.y, lo),
+      lerp(a.x, b.x, hi),
+      lerp(a.y, b.y, hi),
+      lerp(p.x, q.x, hi),
+      lerp(p.y, q.y, hi),
+      lerp(p.x, q.x, lo),
+      lerp(p.y, q.y, lo),
     );
-    for (let i = 0; i < 18; i++) {
-      const bx = ((((i * 97.3 + pan * 180) % 118) - 9) / 100) * w;
-      const bw = w * (0.038 + (i % 4) * 0.016),
-        bh = hz * (0.22 + ((i * 7) % 5) * 0.11);
-      c.fillStyle = "#050d17";
-      c.fillRect(bx, hz - bh, bw, bh + h * 0.02);
-      c.fillStyle = i % 3 === 0 ? neon[0] + "44" : neon[1] + "33";
-      c.fillRect(bx, hz - bh, bw, Math.max(1, h * 0.0025));
-    }
-
-    /* 中景服务器摩天塔楼 */
-    for (let i = -2; i < 8; i++) {
-      const n = Math.floor(this.m / 34) + i,
-        d = n * 34 - this.m + 23;
-      if (d < -2) continue;
-      const s = n % 2 ? 1 : -1,
-        k = 18 / (d + 18);
-      const x =
-        w * 0.5 + s * k * (w * 0.96 + (1.2 + Math.sin(n * 33)) * h * 0.32);
-      const bw = h * k * (0.34 + ((n * 7) % 5) * 0.085),
-        bh = h * k * (1.18 + ((n * 13) % 7) * 0.18);
-      const by = hz + h * k * 0.06;
-      if (x < -bw * 2 || x > w + bw * 2) continue;
-      const al = clamp(k * 5.2);
-      c.globalAlpha = al;
-      /* 楼体用缓存贴图代替逐帧 createLinearGradient */
-      c.drawImage(this.towerTex, x - bw / 2, by - bh, bw, bh);
-      c.strokeStyle = neon[0] + "66";
-      c.lineWidth = Math.max(0.7, bw * 0.015);
-      c.strokeRect(x - bw / 2, by - bh, bw, bh);
-      const rows = Math.max(3, Math.round(bh / (h * k * 0.1)));
-      for (let q = 0; q < rows; q++) {
-        const ly = by - bh + (bh * (q + 0.5)) / rows;
-        c.globalAlpha =
-          al * (0.18 + 0.65 * Math.abs(Math.sin(t * 1.8 + q * 1.3 + n)));
-        c.fillStyle = (q + n) % 4 === 0 ? neon[1] : neon[0];
-        c.fillRect(x - bw * 0.32, ly, bw * 0.64, Math.max(0.9, bh * 0.018));
-      }
-      this.billboard(n, x, by - bh, bw, bh, al, neon);
-      c.globalAlpha = 1;
-    }
-
-    /* 透视全息赛博网格 */
-    const vy = hz + h * 0.012,
-      depth = h - vy;
-    c.strokeStyle = neon[0];
-    for (let i = 0; i < 20; i++) {
-      const u = (((i / 20 + this.m * 0.024) % 1) + 1) % 1;
-      const y = vy + depth * u * u;
-      c.globalAlpha = 0.04 + u * 0.28;
-      c.lineWidth = 0.7 + u * 2.1;
-      c.beginPath();
-      c.moveTo(0, y);
-      c.lineTo(w, y);
-      c.stroke();
-    }
-    const vx = w * 0.5 + (pan - 0.5) * w * 0.75;
-    for (let i = -9; i <= 9; i++) {
-      c.globalAlpha = 0.09;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(vx + i * w * 0.012, vy);
-      c.lineTo(vx + i * w * 0.2, h);
-      c.stroke();
-    }
-    c.globalAlpha = 1;
-
-    /* 扫描光带 + 细密数据流雨 */
-    const scan = (t * 0.34) % 1;
-    c.globalAlpha = 0.22 * (1 - scan);
-    c.fillStyle = neon[0];
-    c.fillRect(
-      0,
-      vy + depth * scan * scan * 0.38,
-      w,
-      Math.max(1.2, h * 0.004),
-    );
-    c.globalAlpha = 1;
-    if (!this.reduce) {
-      c.font = "700 " + Math.round(h * 0.018) + "px " + MONO;
-      c.textAlign = "center";
-      c.textBaseline = "middle";
-      for (let i = 0; i < 10; i++) {
-        const bx = w * ((i * 11.7 + 0.06) % 1),
-          sp = 0.18 + ((i * 7) % 5) * 0.05;
-        const by = ((t * sp + i * 0.37) % 1) * hz * 0.92;
-        c.globalAlpha = 0.09 + 0.14 * Math.abs(Math.sin(t + i));
-        c.fillStyle = i % 3 === 0 ? neon[1] : neon[0];
-        c.fillText(i % 2 ? "01" : "10", bx, by);
-      }
-      c.globalAlpha = 1;
-    }
-    this.night = lerp(prev === 2 ? 1 : 0, cur === 2 ? 1 : 0, blend);
-    this.warm = lerp(prev === 1 ? 1 : 0, cur === 1 ? 1 : 0, blend);
-    this.glow = neon[0];
-    this.accent = neon[1];
-  }
-  billboard(n, x, top, bw, bh, al, neon) {
-    const c = this.c,
-      t = this.t,
-      ad = CITY_ADS[Math.abs(n * 7 + 3) % CITY_ADS.length];
-    const name = ad[0],
-      dept = ad[1],
-      slogan = ad[2];
-    const signH = bh * 0.085,
-      signW = bw * 0.94;
-    if (signH < 7) return;
-    const flick = 0.74 + 0.26 * Math.abs(Math.sin(t * 1.8 + n * 2.1));
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    /* ① 楼顶横招牌：公司名 */
-    if (top > -signH * 0.5) {
-      const py = top + bh * 0.03,
-        fs = Math.min(signH * 0.62, (signW * 0.86) / name.length);
-      c.globalAlpha = al * 0.6;
-      c.fillStyle = "#030b13";
-      c.fillRect(x - signW / 2, py, signW, signH);
-      c.globalAlpha = al * 0.55;
-      c.strokeStyle = neon[0];
-      c.lineWidth = Math.max(0.7, signH * 0.055);
-      c.strokeRect(x - signW / 2, py, signW, signH);
-      if (fs >= 6) {
-        c.font = "800 " + Math.round(fs) + "px " + SIGN_FONT;
-        c.globalAlpha = al * flick;
-        c.fillStyle = "#eafffb";
-        c.fillText(name, x, py + signH * 0.52, signW * 0.88);
-        c.globalAlpha = al * 0.75;
-        c.fillStyle = neon[0];
-        c.fillRect(
-          x - signW / 2 + signH * 0.12,
-          py + signH - Math.max(0.8, signH * 0.05),
-          signW - signH * 0.24,
-          Math.max(0.8, signH * 0.05),
-        );
-      }
-    }
-    /* ② 楼体竖招牌：部门黑话 */
-    const vw = Math.min(bw * 0.17, bh * 0.075);
-    const step = Math.min((bh * 0.3) / dept.length, vw * 1.42);
-    const vh = step * dept.length,
-      vTop = Math.max(top + bh * 0.46 - vh * 0.5, 4);
-    if (vw >= 7 && step >= 8) {
-      const vx = x + bw * 0.5 - vw * 1.3,
-        cs = Math.min(vw * 0.66, step * 0.8);
-      c.globalAlpha = al * 0.6;
-      c.fillStyle = "#030b13";
-      c.fillRect(vx, vTop, vw, vh);
-      c.globalAlpha = al * 0.55;
-      c.strokeStyle = neon[1];
-      c.lineWidth = Math.max(0.7, vw * 0.05);
-      c.strokeRect(vx, vTop, vw, vh);
-      c.font = "800 " + Math.round(cs) + "px " + SIGN_FONT;
-      c.fillStyle = "#eafffb";
-      for (let i = 0; i < dept.length; i++) {
-        c.globalAlpha = al * ((i + n) % 5 === 0 ? flick : 1);
-        c.fillText(
-          dept[i],
-          vx + vw * 0.5,
-          vTop + step * (i + 0.5),
-          vw * 0.86,
-        );
-      }
-    }
-    /* ③ 底层跑马灯：slogan 循环 */
-    const mh = signH * 0.75,
-      mw = bw * 0.9,
-      my = top + bh - mh - bh * 0.09,
-      fs = mh * 0.6;
-    if (mh >= 6 && fs >= 5) {
-      c.globalAlpha = al * 0.62;
-      c.fillStyle = "#030b13";
-      c.fillRect(x - mw / 2, my, mw, mh);
-      c.globalAlpha = al * 0.6;
-      c.strokeStyle = neon[1];
-      c.lineWidth = Math.max(0.6, mh * 0.06);
-      c.strokeRect(x - mw / 2, my, mw, mh);
-      c.save();
-      c.beginPath();
-      c.rect(x - mw / 2 + 1, my + 1, mw - 2, mh - 2);
-      c.clip();
-      const tw = measuredWidth(c, "700", slogan, fs);
-      c.font = "700 " + Math.round(fs) + "px " + SIGN_FONT;
-      c.textAlign = "left";
-      const gap = Math.max(mw * 0.5, mw - tw),
-        travel = tw + gap;
-      const shift = (((t * 34 + n * 41) % travel) + travel) % travel;
-      c.globalAlpha = al * 0.9;
-      c.fillStyle = "#d9fbff";
-      const sx = x + mw * 0.5 - shift;
-      c.fillText(slogan, sx, my + mh * 0.52);
-      c.fillText(slogan, sx + travel, my + mh * 0.52);
-      c.restore();
-    }
-    c.globalAlpha = 1;
-  }
-  adPanel(num, side, bw, bh, glow, visTop, visBot) {
-    /* 近景路牌广告位：按 item 内的列数渲染（2 列并排 / 1 列铺满 / 空数组不展示） */
-    if (bw < 70) return;
-    const pick =
-      SIGN_ADS[
-        Math.abs(Math.floor(Math.sin(num * 12.9898) * 43758.5453)) %
-          SIGN_ADS.length
-      ];
-    const cols = (Array.isArray(pick) ? pick : [])
-      .filter((s) => typeof s === "string" && s.length)
-      .slice(0, 2);
-    if (!cols.length) return;
-    const c = this.c,
-      pad = bw * 0.11,
-      gap = bw * 0.06;
-    const colW = cols.length === 1 ? bw - pad * 2 : (bw - pad * 2 - gap) / 2;
-    const adh = Math.min(14, Math.max(9, bw * 0.06)) * 1.6;
-    /* 广告牌可能高出屏幕，文字只在可见区域内排 */
-    const top = Math.max(-bh + pad, visTop + pad);
-    const bottom = Math.min(-pad - adh, visBot - pad);
-    const avail = bottom - top;
-    if (avail < 20) return;
-    const maxLines = Math.max(...cols.map((s) => s.length));
-    const step = Math.min(colW * 0.98, avail / Math.max(1, maxLines));
-    if (step < 9) return;
-    /* 单列更宽，字号可以更大；两列时按列宽收紧，保证竖排文字不越界 */
-    const fs = Math.max(7, Math.min(colW * 0.92, step * 0.82)),
-      cy = (top + bottom) / 2;
-    c.save();
-    c.scale(-side, 1);
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    /* 扫描光带 */
-    c.globalAlpha = 0.05;
-    c.fillStyle = glow;
-    c.fillRect(
-      -bw / 2,
-      -bh + ((this.t * 0.3 + num * 0.11) % 1) * bh,
-      bw,
-      Math.max(8, bh * 0.03),
-    );
-    c.globalAlpha = 1;
-    /* 竖排文案：单列居中，两列左右分布 */
-    c.font = "600 " + Math.round(fs) + "px " + SIGN_FONT;
-    c.fillStyle = "#eafffb";
-    const centers =
-      cols.length === 1 ? [0] : [-bw / 2 + pad + colW / 2, bw / 2 - pad - colW / 2];
-    for (let k = 0; k < cols.length; k++) {
-      const s = cols[k],
-        cx = centers[k];
-      const y0 = cy - ((s.length - 1) * step) / 2;
-      c.globalAlpha = 0.92;
-      for (let i = 0; i < s.length; i++) c.fillText(s[i], cx, y0 + i * step);
-    }
-    /* 两列时画中缝分隔线 */
-    if (cols.length === 2) {
-      c.globalAlpha = 0.35;
-      c.strokeStyle = glow;
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(0, top);
-      c.lineTo(0, bottom);
-      c.stroke();
-    }
-    /* 广告角标 */
-    c.globalAlpha = 0.85;
-    c.textAlign = "right";
-    c.font =
-      "800 " +
-      Math.round(Math.min(14, Math.max(9, bw * 0.06))) +
-      "px " +
-      SIGN_FONT;
-    c.fillStyle = glow;
-    c.fillText("AD", bw / 2 - pad, -pad - adh * 0.5);
-    c.restore();
   }
   strip(a, b, c, d, color) {
     this.poly(color, a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y);
   }
   deck() {
     const { c, w, h, r } = this;
-    const glow = this.glow || "#2ef5d0";
+    const mask = new Path2D();
     /* 断桥索引每帧只扫一遍并复用缓存，替代 filter/map/some 的逐帧分配 */
     const gapIdx = this.gapIdx || (this.gapIdx = []);
     gapIdx.length = 0;
@@ -635,115 +303,84 @@ export class Scene {
         b = q;
         continue;
       }
-      /* 湿滑暗色碳纤数据高速路面 */
-      c.fillStyle = n % 2 === 0 ? "#07111a" : "#091520";
-      c.strokeStyle = "#102a38";
-      c.lineWidth = 1;
-      c.beginPath();
-      c.moveTo(a.x, a.y);
-      c.lineTo(b.x, b.y);
-      c.lineTo(q.x, q.y);
-      c.lineTo(p.x, p.y);
-      c.closePath();
-      c.fill();
-      c.stroke();
-
-      /* 路面中央微弱全息反光带 */
-      const ax = a.x,
-        ay = a.y,
-        bx = b.x,
-        by = b.y,
-        px = p.x,
-        py = p.y,
-        qx = q.x,
-        qy = q.y;
-      this.quad(
-        glow + "12",
-        lerp(ax, bx, 0.4),
-        lerp(ay, by, 0.4),
-        lerp(ax, bx, 0.6),
-        lerp(ay, by, 0.6),
-        lerp(px, qx, 0.6),
-        lerp(py, qy, 0.6),
-        lerp(px, qx, 0.4),
-        lerp(py, qy, 0.4),
+      mask.moveTo(a.x, a.y);
+      mask.lineTo(b.x, b.y);
+      mask.lineTo(q.x, q.y);
+      mask.lineTo(p.x, p.y);
+      mask.closePath();
+      this.quad(this.asphalt, a.x, a.y, b.x, b.y, q.x, q.y, p.x, p.y);
+      const segment = n & 3;
+      this.line(
+        p.x,
+        p.y,
+        q.x,
+        q.y,
+        segment === 0 ? "#030918cf" : "#12253c60",
+        segment === 0 ? Math.max(0.7, p.v * 0.018) : 0.65,
       );
-
-      /* 双侧发光霓虹导轨 + 三车道全息虚线 */
-      for (let end = 0; end < 2; end++) {
-        const Ax = end ? bx : ax,
-          Ay = end ? by : ay,
-          Bx = end ? ax : bx,
-          By = end ? ay : by;
-        const Px = end ? px : qx,
-          Py = end ? py : qy,
-          Qx = end ? qx : px,
-          Qy = end ? qy : py;
-        this.quad(
-          "#0a2230",
-          Ax,
-          Ay,
-          lerp(Ax, Bx, 0.042),
-          lerp(Ay, By, 0.042),
-          lerp(Px, Qx, 0.042),
-          lerp(Py, Qy, 0.042),
-          Px,
-          Py,
-        );
-        this.quad(
-          glow,
-          Ax,
-          Ay,
-          lerp(Ax, Bx, 0.028),
-          lerp(Ay, By, 0.028),
-          lerp(Px, Qx, 0.028),
-          lerp(Py, Qy, 0.028),
-          Px,
-          Py,
-        );
-        this.quad(
-          "#e8fffb",
-          lerp(Ax, Bx, 0.02),
-          lerp(Ay, By, 0.02),
-          lerp(Ax, Bx, 0.027),
-          lerp(Ay, By, 0.027),
-          lerp(Px, Qx, 0.027),
-          lerp(Py, Qy, 0.027),
-          lerp(Px, Qx, 0.02),
-          lerp(Py, Qy, 0.02),
-        );
-        if (n % 3 === 0 || span > 1) {
-          this.line(
-            lerp(Ax, Bx, 0.347),
-            lerp(Ay, By, 0.347),
-            lerp(Px, Qx, 0.347),
-            lerp(Py, Qy, 0.347),
-            span > 1 ? glow + "55" : glow + "b8",
-            Math.max(0.6, 0.024 * p.s),
+      if (!segment && d < 35)
+        this.line(p.x, p.y + 1, q.x, q.y + 1, "#aecff331", 0.9);
+      for (const side of [-1, 1]) {
+        const edge = side < 0 ? 0 : 1,
+          lane = 0.5 + side * 0.153;
+        const neon = side < 0 ? this.glow : this.accent;
+        this.stripe(a, b, p, q, edge, edge - side * 0.17, neon + "0e");
+        this.stripe(a, b, p, q, edge, edge - side * 0.048, "#04111e");
+        if (segment !== 0 || span > 1) {
+          this.stripe(
+            a,
+            b,
+            p,
+            q,
+            edge - side * 0.024,
+            edge - side * 0.036,
+            neon,
+          );
+          if (d < 42)
+            this.stripe(
+              a,
+              b,
+              p,
+              q,
+              edge - side * 0.031,
+              edge - side * 0.034,
+              "#deffff",
+            );
+        }
+        if (d < 32) {
+          this.stripe(
+            a,
+            b,
+            p,
+            q,
+            edge - side * 0.085,
+            edge - side * 0.088,
+            "#9bdde63f",
+          );
+          this.stripe(a, b, p, q, lane - 0.012, lane - 0.009, "#061528c7");
+          this.stripe(a, b, p, q, lane + 0.009, lane + 0.012, "#061528c7");
+          if (!segment) {
+            const x = side < 0 ? p.x : q.x,
+              y = side < 0 ? p.y : q.y;
+            light(c, x, y, p.v * 0.84, p.v * 1.04, "#0ddaff", 0.26);
+          }
+        }
+        if (segment < 2 || span > 2) {
+          this.stripe(
+            a,
+            b,
+            p,
+            q,
+            lane - 0.004,
+            lane + 0.004,
+            span > 2 ? "#97cfe367" : "#a2e6f5be",
           );
         }
       }
-      if (d > 61)
-        this.quad(
-          "rgba(4,12,22," + clamp((d - 61) / 140) + ")",
-          ax,
-          ay,
-          bx,
-          by,
-          qx,
-          qy,
-          px,
-          py,
-        );
       a = p;
       b = q;
     }
-    if (this.night > 0 || this.warm > 0) {
-      c.fillStyle = "rgba(255,46,99," + this.warm * 0.08 + ")";
-      c.fillRect(0, this.horizon, w, h - this.horizon);
-      c.fillStyle = "rgba(12,18,52," + this.night * 0.22 + ")";
-      c.fillRect(0, this.horizon, w, h - this.horizon);
-    }
+    wetRoad(this, mask);
     for (const o of r.items) {
       const z = o.z - this.m;
       if (z > this.clearTo || z < -4) continue;
@@ -762,60 +399,6 @@ export class Scene {
         for (let l = -1; l <= 1; l++) this.pads(at - 3.3, l, false);
       }
       if (o.kind === "boost") this.pads(z, o.lane, true);
-    }
-    /* 湿滑赛博路面霓虹倒影层（Additive 混合，拉长光晕模拟雨夜反光） */
-    if (!this.reduce) {
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      /* ① 两侧离子护栏在路面边缘的湿滑拖影 */
-      for (const side of [-1, 1]) {
-        const p0 = this.point(1.5, side * 1.48),
-          p1 = this.point(26, side * 1.48);
-        c.globalAlpha = 0.14;
-        c.strokeStyle = glow;
-        c.lineWidth = Math.max(2, p0.v * 0.22);
-        c.beginPath();
-        c.moveTo(p0.x, p0.y);
-        c.lineTo(p1.x, p1.y);
-        c.stroke();
-      }
-      /* ② 角色底盘湿滑反光 */
-      const altFade = clamp(1 - r.alt * 0.85 - r.jump * 0.35);
-      if (altFade > 0.05) {
-        c.globalAlpha = 0.22 * altFade;
-        this.oval(
-          this.rx,
-          this.deckY + this.unit * 0.14,
-          this.unit * 0.62,
-          this.unit * 0.3,
-          this.accent || glow,
-        );
-      }
-      /* ③ 近景发光道具与障碍的路面霓虹倒影 */
-      for (const o of r.items) {
-        if (o.used || o.smashed) continue;
-        const z = o.z - this.m;
-        if (z < 0.6 || z > 28) continue;
-        const col =
-          o.kind === "fish"
-            ? "#fcee0a"
-            : o.kind === "boost"
-              ? "#00f0ff"
-              : o.kind === "crab"
-                ? "#ff2a6d"
-                : o.kind === "box" || o.kind === "stack"
-                  ? "#ff9e2c"
-                  : o.kind === "magnet" || o.kind === "buoy"
-                    ? "#38f9d7"
-                    : null;
-        if (!col) continue;
-        const p = this.point(z, o.lane);
-        if (p.x < -p.s || p.x > w + p.s) continue;
-        const fade = clamp(1 - z / 28);
-        c.globalAlpha = 0.17 * fade;
-        this.oval(p.x, p.y + p.v * 0.16, p.v * 0.44, p.v * 0.24, col);
-      }
-      c.restore();
     }
   }
   pads(d, lane, fast) {
@@ -837,8 +420,8 @@ export class Scene {
         Math.floor(t * 8 + 20) % 3 === 1 + i
           ? "#ffffff"
           : fast
-            ? "#38f9d7"
-            : "#ff5c8a";
+          ? "#38f9d7"
+          : "#ff5c8a";
       this.line(a.x, a.y, b.x, b.y, col, 0.082 * b.v);
       this.line(b.x, b.y, cc.x, cc.y, col, 0.082 * b.v);
     }
@@ -878,254 +461,161 @@ export class Scene {
       0,
     );
     c.restore();
-    if (light && Math.sin(this.t * 17 + d * 1.2) > 0)
+    if (light && !this.reduce && Math.sin(this.t * 17 + d * 1.2) > 0)
       this.pic(this.aura, p.x, p.y - 1.5 * v, v * 1.65);
   }
   rail(n, d) {
-    let { c, h, w } = this;
-    const glow = this.glow || "#2ef5d0";
-    const nearCorner = this.r.corner ? this.r.corner.z - this.m : 9999;
-    const exposed = d < nearCorner - 4 && d > this.lastEnd + 3;
-    if (
-      this.r.items.some(
-        (o) => o.kind === "gap" && Math.abs(o.z - this.m - d) < 2.2,
-      )
-    )
-      return;
+    if (d < -7 || d > this.far) return;
+    // 不让栏杆悬在断桥上方。
+    for (const gap of this.gapIdx) {
+      const start = gap * 1.24 - this.m;
+      if (d < start + 2.45 && d + 4.96 > start - 2.45) return;
+    }
+    const g = this.c;
     for (let side of [-1, 1]) {
-      const p = this.point(d, side * 1.602),
-        q = this.point(d + 4.96, side * 1.602);
-      const { v, y, x } = p,
-        xx = q.x;
-      if (y > h + v) continue;
+      const a = this.point(d, side * 1.621),
+        b = this.point(d + 4.96, side * 1.621);
       if (
-        (side === -1 && x < -v * 3 && xx < 0) ||
-        (side === 1 && x > w + v * 3 && xx > w)
+        Math.max(a.x, b.x) < -a.v ||
+        Math.min(a.x, b.x) > this.w + a.v ||
+        Math.min(a.y, b.y) > this.h + a.v
       )
         continue;
-      /* 全息离子护栏光束（Additive 叠加辉光） */
-      let top = y - 0.82 * v,
-        far = q.y - q.v * 0.82;
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      c.strokeStyle = glow + "48";
-      c.lineWidth = v * 0.13;
-      c.beginPath();
-      c.moveTo(xx, far);
-      c.lineTo(x, top);
-      c.stroke();
-      c.strokeStyle = glow;
-      c.lineWidth = v * 0.038;
-      c.beginPath();
-      c.moveTo(xx, far);
-      c.lineTo(x, top);
-      c.stroke();
-      c.strokeStyle = "#eafffb";
-      c.lineWidth = v * 0.016;
-      c.beginPath();
-      c.moveTo(xx, far);
-      c.lineTo(x, top);
-      c.stroke();
-      c.restore();
-      if (x < -3 * v || x > w + 3 * v) continue;
-      let width = 0.28 * v;
-      const g = c.createLinearGradient(x - width / 2, 0, x + width / 2, 0);
-      g.addColorStop(0, "#081420");
-      g.addColorStop(0.3, "#1a3e52");
-      g.addColorStop(0.75, "#0e2432");
-      g.addColorStop(1, "#050d15");
-      c.fillStyle = g;
-      c.fillRect(x - width / 2, y - v * 1.08, width, v * 1.08);
-      this.oval(x, y - 1.08 * v, width * 0.48, v * 0.045, glow);
-      this.oval(x, y - 1.085 * v, width * 0.3, v * 0.028, "#eafffb");
-      if (this.night > 0.03) {
-        c.globalAlpha = this.night * 0.8;
-        this.pic(this.aura, x, y - 1.1 * v, v * 1.35);
-        c.globalAlpha = 1;
-      }
-      const num = n + (side === 1 ? 4 : 0);
-      const palm = num % 9 === 0;
-      if (
-        exposed &&
-        (palm || num % 9 === 1) &&
-        d > (palm ? 6 : -5) &&
-        (!palm || n >= 4) &&
-        d < this.clearTo - 2 &&
-        Math.abs(this.sa) < 0.1
-      ) {
-        let size = palm ? 5.23 * v : 1.44 * v;
-        let pot = x + side * (palm ? 0.88 : 1.02) * v;
-        const fade = palm ? clamp((d - 6) / 9) : 1;
-        c.save();
-        c.globalAlpha *= fade;
-        this.oval(
-          pot,
-          y + 0.78 * v,
-          0.5 * v,
-          0.075 * v,
-          "rgba(4,20,30,0.45)",
+      const v = a.v;
+      const strip = (top, low, color) =>
+        this.quad(
+          color,
+          a.x,
+          a.y - v * top,
+          b.x,
+          b.y - b.v * top,
+          b.x,
+          b.y - b.v * low,
+          a.x,
+          a.y - v * low,
         );
-        this.line(x, y - 0.01 * v, pot, y - 0.01 * v, glow + "88", 0.055 * v);
-        c.translate(pot, y);
-        c.scale(-side, 1);
-        if (palm) {
-          const bw = size * 0.62,
-            bh = size * 1.5;
-          c.fillStyle = "#07131e";
-          c.strokeStyle = glow + "aa";
-          c.lineWidth = Math.max(0.7, v * 0.024);
-          c.beginPath();
-          c.rect(-bw / 2, -bh, bw, bh);
-          c.fill();
-          c.stroke();
-          const ad = num % 18 === 0;
-          for (let q = 0; q < 5; q++) {
-            const ly = -bh + (bh * (q + 0.6)) / 5.4;
-            c.globalAlpha =
-              fade *
-              ((ad ? 0.14 : 0.35) +
-                (ad ? 0.18 : 0.55) *
-                  Math.abs(Math.sin(this.t * 2.2 + q + num)));
-            c.fillStyle = q % 2 ? glow : "#ff2e63";
-            c.fillRect(-bw * 0.32, ly, bw * 0.64, Math.max(0.8, bh * 0.035));
-            c.globalAlpha = fade;
-          }
-          if (ad && d > 11)
-            this.adPanel(num, side, bw, bh, glow, -y, this.h - y);
-          c.fillStyle = glow;
-          c.fillRect(-bw * 0.5, -bh - 1, bw, Math.max(1, v * 0.02));
-        } else {
-          const th = size * 0.92;
-          c.strokeStyle = "#7fd9ce";
-          c.lineWidth = Math.max(0.7, v * 0.024);
-          c.beginPath();
-          c.moveTo(0, 0);
-          c.lineTo(0, -th);
-          c.stroke();
-          c.beginPath();
-          c.moveTo(-th * 0.24, 0);
-          c.lineTo(0, -th * 0.62);
-          c.lineTo(th * 0.24, 0);
-          c.stroke();
-          c.globalAlpha = 0.45 + 0.5 * Math.abs(Math.sin(this.t * 2.6 + num));
-          c.fillStyle = glow;
-          c.beginPath();
-          c.arc(0, -th, v * 0.075, 0, tau);
-          c.fill();
-        }
-        c.restore();
-      }
-    }
-  }
-  flags(p, n) {
-    /* 高空赛博全息里程碑光拱（纯远景氛围，抬高至不干扰障碍物判断） */
-    let { c } = this,
-      { s, v, x, y } = p;
-    const glow = this.glow || "#00f0ff";
-    const ht = v * 4.85;
-    for (let i of [-1, 1]) {
-      const px = x + i * s * 1.65;
-      this.line(px, y, px, y - ht, "#08131f", v * 0.13);
-      this.line(
-        px - i * v * 0.03,
-        y,
-        px - i * v * 0.03,
-        y - ht,
-        glow,
-        v * 0.035,
+      strip(0.91, 0.72, "#020d20");
+      strip(0.92, 0.9, "#6792a9");
+      strip(0.78, 0.753, side < 0 ? this.glow : this.accent);
+      strip(0.52, 0.488, "#030b1c");
+      strip(0.32, 0.29, "#153257");
+      strip(0.06, -0.11, "#031325");
+      g.save();
+      g.translate(a.x, a.y);
+      g.scale(-side * v, v);
+      path(
+        g,
+        [
+          -0.14, 0, -0.13, -0.98, 0.03, -0.98, 0.16, -0.86, 0.16, -0.32, 0.27,
+          -0.16, 0.27, 0.03,
+        ],
+        "#0b263c",
+        "#3e6682",
+        0.012,
       );
-      this.oval(px, y - ht, 0.1 * v, 0.1 * v, "#ff2a6d");
+      path(
+        g,
+        [-0.14, 0, -0.13, -0.98, -0.01, -0.98, 0.025, -0.18, 0.15, 0.02],
+        "#031225",
+      );
+      g.fillStyle = "#56edfa";
+      g.fillRect(0.072, -0.77, 0.032, 0.38);
+      g.fillStyle = "#bbffff";
+      g.fillRect(0.065, -0.8, 0.042, 0.055);
+      if (n % 2 === 1) {
+        g.fillStyle = "#ceffff";
+        g.fillRect(-0.1, -0.988, 0.145, 0.033);
+        light(g, 0.03, -0.92, 0.9, 0.6, "#29e0ff", 0.66);
+      }
+      g.restore();
     }
-    /* 高空双层细激光横梁 */
-    const xL = x - s * 1.65,
-      xR = x + s * 1.65,
-      ty = y - ht;
-    this.line(xL, ty, xR, ty, "#ff2a6d", v * 0.085);
-    this.line(xL, ty, xR, ty, "#ffe0ea", v * 0.024);
-    this.line(xL, ty + v * 0.22, xR, ty + v * 0.22, glow + "66", v * 0.035);
-    /* 中央悬浮赛博阶段编号牌：SEC 01 代码提交 … SEC 10 线上观测 */
-    const label = Ride.stageLabel(this.r.stage);
-    const fs = Math.max(8, Math.round(v * 0.24));
-    c.save();
-    c.font = "800 " + fs + "px " + SIGN_FONT;
-    const tw = c.measureText(label).width;
-    const bw = Math.max(v * 2.8, tw + v * 0.52),
-      bh = Math.max(fs * 1.65, v * 0.44);
-    c.fillStyle = "rgba(8,14,24,0.9)";
-    c.strokeStyle = "#ff2a6d";
-    c.lineWidth = Math.max(0.8, v * 0.03);
-    c.fillRect(x - bw / 2, ty - bh * 0.5, bw, bh);
-    c.strokeRect(x - bw / 2, ty - bh * 0.5, bw, bh);
-    c.fillStyle = "#fcee0a";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillText(label, x, ty + v * 0.01);
-    c.restore();
   }
   gate(x, y, half, v, all) {
-    /* 猩红激光安全阻断门（需要下蹲滑铲通过） */
-    const { c } = this;
-    const bar = y - 1.88 * v;
-    const lo = x - half,
-      hi = x + half;
-    for (let i of [-1, 1]) {
-      let u = x + half * i;
-      this.line(u, y, u, bar - 0.35 * v, "#0a1520", v * 0.12);
-      this.line(
-        u - v * 0.02,
-        y,
-        u - v * 0.02,
-        bar - 0.35 * v,
-        "#2ef5d0",
-        v * 0.04,
+    const g = this.c;
+    g.save();
+    g.translate(x, y);
+    g.scale(v, v);
+    const hw = half / v;
+    for (let s of [-1, 1]) {
+      g.save();
+      g.scale(s, 1);
+      g.translate(hw, 0);
+      path(
+        g,
+        [
+          -0.13, 0, -0.15, -1.58, -0.28, -1.72, -0.28, -2.27, 0.17, -2.27, 0.27,
+          -2.15, 0.27, -0.19, 0.15, 0,
+        ],
+        "#121524",
+        "#6d3850",
+        0.033,
       );
-      this.oval(u, y, 0.13 * v, 0.04 * v, "#061822");
-      this.oval(u, bar - 0.32 * v, 0.12 * v, 0.12 * v, "#ff2e63");
+      g.fillStyle = "#f02b54";
+      g.fillRect(-0.1, -1.56, 0.042, 1.31);
+      g.fillRect(-0.2, -2.24, 0.31, 0.035);
+      g.fillStyle = "#ffc6bf";
+      g.fillRect(-0.089, -1.5, 0.013, 0.7);
+      light(g, 0, -0.9, 0.28, 1.32, "#da234f", 0.4);
+      g.restore();
     }
-    /* 主激光发射横梁 */
-    c.fillStyle = "#09131d";
-    c.fillRect(lo, bar - v * 0.28, half * 2, v * 0.56);
-    c.fillStyle = "rgba(255,46,99,0.22)";
-    c.fillRect(lo, bar - v * 0.34, half * 2, v * 0.68);
-    /* 高亮双层激光光束 */
-    c.fillStyle = "#ff2e63";
-    c.fillRect(lo, bar - 0.25 * v, half * 2, 0.07 * v);
-    c.fillStyle = "#ff2e63";
-    c.fillRect(lo, bar + 0.18 * v, half * 2, 0.07 * v);
-    c.fillStyle = "#ffd6e0";
-    c.fillRect(lo, bar - 0.23 * v, half * 2, 0.025 * v);
-    for (let i = lo; i < hi - 0.44 * v; i += v * 0.48) {
-      this.poly(
-        "rgba(255,46,99,0.68)",
-        i,
-        bar + 0.16 * v,
-        i + 0.18 * v,
-        bar + 0.16 * v,
-        i + 0.36 * v,
-        bar - 0.16 * v,
-        i + 0.18 * v,
-        bar - 0.16 * v,
+    light(g, 0, -1.9, hw * 1.42, 0.98, "#ff2450", 0.46);
+    const yy = -1.89;
+    g.fillStyle = "#400b22";
+    g.fillRect(-hw, yy - 0.252, 2 * hw, 0.504);
+    g.fillStyle = "#ff325e";
+    g.fillRect(-hw, yy - 0.247, 2 * hw, 0.06);
+    g.fillRect(-hw, yy + 0.19, 2 * hw, 0.08);
+    g.fillStyle = "#ffdfda";
+    g.fillRect(-hw, yy + 0.216, 2 * hw, 0.033);
+    for (let i = -hw; i < hw - 0.35; i += 0.49) {
+      path(
+        g,
+        [
+          i,
+          yy + 0.14,
+          i + 0.21,
+          yy + 0.14,
+          i + 0.37,
+          yy - 0.14,
+          i + 0.16,
+          yy - 0.14,
+        ],
+        "#ea234a",
       );
     }
-    for (let l of all ? [-1, 0, 1] : [0]) {
-      let mid = x + l * half * 0.65;
-      this.oval(mid, bar, v * 0.44, v * 0.44, "#071420");
-      c.beginPath();
-      c.arc(mid, bar, v * 0.43, 0, tau);
-      c.strokeStyle = "#38f9d7";
-      c.lineWidth = v * 0.055;
-      c.stroke();
-      this.line(mid, bar - 0.2 * v, mid, bar + 0.18 * v, "#eafffb", 0.09 * v);
-      for (let side of [-1, 1])
-        this.line(
-          mid + side * v * 0.18,
-          bar - 0.01 * v,
-          mid,
-          bar + 0.18 * v,
-          "#eafffb",
-          v * 0.085,
+    for (let i of all ? [-1, 0, 1] : [0]) {
+      g.save();
+      g.translate(i * hw * 0.658, yy);
+      path(
+        g,
+        [-0.49, -0.325, 0.49, -0.325, 0.49, 0.14, 0, 0.43, -0.49, 0.14],
+        "#310d25",
+        "#ff4161",
+        0.038,
+      );
+      for (let j of [-0.16, 0.047]) {
+        path(
+          g,
+          [
+            -0.25,
+            j,
+            -0.25,
+            j - 0.117,
+            0,
+            j + 0.035,
+            0.25,
+            j - 0.117,
+            0.25,
+            j,
+            0,
+            j + 0.17,
+          ],
+          "#edfeff",
         );
+      }
+      g.restore();
     }
+    g.restore();
   }
   object(o, d, p) {
     const { r, t, c } = this;
@@ -1138,7 +628,7 @@ export class Scene {
     if (k === "fish") {
       if (o.used) return;
       let lift = o.y + 0.58 + 0.07 * Math.sin(t * 4.5 + o.z);
-      let size = v * 1.12;
+      const size = v * 0.87;
       let pullF = 0;
       if (r.air || r.magnet || r.autoMagnet) {
         pullF = clamp((9 - d) / 7);
@@ -1155,7 +645,7 @@ export class Scene {
         const my = (sy + y) * 0.5 - v * 0.22;
         c.save();
         c.globalCompositeOperation = "lighter";
-        c.globalAlpha = pullF * 0.55;
+        c.globalAlpha = pullF * 0.35;
         c.strokeStyle = "#00f0ff";
         c.lineWidth = Math.max(1.2, v * 0.065);
         c.beginPath();
@@ -1168,10 +658,7 @@ export class Scene {
         c.stroke();
         c.restore();
       }
-      c.save();
-      c.globalCompositeOperation = "lighter";
-      this.pic(this.goldAura || this.aura, x, y, size * 1.72);
-      c.restore();
+      light(c, x, y, v * 0.92, v * 0.83, "#ffac29", 0.51);
       c.save();
       c.translate(x, y);
       const spinScale = 0.84 + 0.16 * Math.cos(t * 4.2 + o.z * 0.55);
@@ -1196,28 +683,13 @@ export class Scene {
     }
     this.pic(this.shadow, x + 0.08 * v, y, 1.18 * s, 0.44 * v);
     if (k === "box" || k === "stack") {
-      let size = 1.98 * v;
-      this.oval(
-        x,
-        y - 0.04 * v,
-        0.86 * v,
-        0.16 * v,
-        "rgba(255,112,166,0.32)",
-      );
-      this.pic(images.box, x, y, size, size, 0.5, 0.9);
+      light(c, x, y - v * 0.81, v * 1.27, v * 1.76, "#ff325e", 0.24);
+      this.pic(images.box, x, y, 1.78 * v, 1.34 * v, 0.5, 1);
       if (k === "stack")
-        this.pic(
-          images.box,
-          x - 0.03 * v,
-          y - 1.32 * v,
-          size,
-          size,
-          0.5,
-          0.9,
-        );
+        this.pic(images.box, x, y - 1.34 * v, 1.78 * v, 1.34 * v, 0.5, 1);
     } else if (k === "crab") {
       const bob = 0.035 * v * Math.sin(t * 12 + o.z);
-      this.oval(x, y - 0.04 * v, 0.82 * v, 0.16 * v, "rgba(255,158,44,0.38)");
+      light(c, x, y - v * 0.64, v * 1.28, v * 1.36, "#ff452e", 0.29);
       this.pic(
         images.crab,
         x + bob * 0.5,
@@ -1276,6 +748,99 @@ export class Scene {
       c.restore();
     }
   }
+  // 每个动作帧只制作一次外轮廓，避免在主画布上逐帧模糊整张角色图。
+  rim(sprite, cfg, frame, size, anchor, color) {
+    const resolution = 192;
+    let cv = this.rims.get(frame);
+    if (!cv) {
+      cv = buffer(resolution, resolution);
+      const ctx = cv.getContext("2d");
+      ctx.translate(resolution / 2, resolution * anchor);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = -1.5;
+      ctx.shadowOffsetY = -1;
+      drawSpriteFrame(ctx, sprite, cfg, frame, resolution, resolution, anchor);
+      ctx.shadowColor = "transparent";
+      ctx.globalCompositeOperation = "destination-out";
+      drawSpriteFrame(ctx, sprite, cfg, frame, resolution, resolution, anchor);
+      this.rims.set(frame, cv);
+    }
+    this.pic(cv, 0, 0, size, size, 0.5, anchor);
+  }
+  wake(motion, glow, sc) {
+    const { c, r, t, rx: x, ry: y, unit: v } = this;
+    const heat = clamp(r.streak / 20);
+    const energy = clamp(
+      heat * 0.58 + r.alt * 0.68 + clamp(r.surge) * 0.37 + r.fold * 0.25,
+    );
+    light(
+      c,
+      x,
+      y - v * (1.15 - 0.48 * r.fold),
+      v * 1.96,
+      v * 1.99,
+      glow,
+      0.14 + energy * 0.21,
+    );
+    if (this.reduce || motion === "aircraft" || r.reason) return;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    for (const side of [-1, 1]) {
+      const xx =
+        x + side * (motion === "tank" ? sc * 0.25 : v * (0.28 + r.alt * 0.22));
+      const yy = y - v * (0.095 + r.alt * 0.29);
+      const len = v * (0.48 + energy * 1.1 + r.fold * 0.83 + r.alt * 0.82);
+      const end =
+        xx +
+        side * v * (0.08 + 0.31 * energy) +
+        (xx - this.w / 2) * 0.23 -
+        r.lean * v * 1.36;
+      const beam = c.createLinearGradient(xx, yy, end, yy + len);
+      beam.addColorStop(0, "#d3ffff");
+      beam.addColorStop(0.22, glow + "cc");
+      beam.addColorStop(0.68, "#0fe8ff55");
+      beam.addColorStop(1, "#0bd7ff00");
+      c.globalAlpha = (0.55 + 0.32 * energy) * (1 - clamp(r.jump) * 0.78);
+      this.quad(
+        beam,
+        xx - v * 0.052,
+        yy,
+        xx + v * 0.084,
+        yy,
+        end + v * 0.24,
+        yy + len,
+        end - v * 0.15,
+        yy + len,
+      );
+      this.line(
+        xx,
+        yy,
+        end,
+        yy + len,
+        beam,
+        Math.max(1, v * (0.02 + 0.011 * energy)),
+      );
+      light(c, xx, yy, v * 0.44, v * 0.45, glow, 0.55 + 0.44 * r.fold);
+      for (let j = 0; j < 4 + energy * 7; j++) {
+        const f = (t * 2.7 + j * 0.618) % 1;
+        const dx = xx + (end - xx) * f + side * f * v * (0.15 + (j % 4) * 0.29);
+        const dy =
+          yy +
+          len * f * (0.25 + (j % 3) * 0.26) -
+          Math.sin(f * Math.PI) * v * (j % 5) * 0.11;
+        this.line(
+          dx,
+          dy,
+          dx + side * v * 0.04,
+          dy + v * 0.046,
+          j % 3 ? glow : "#edfeff",
+          Math.max(0.4, v * 0.022 * (1 - f)),
+        );
+      }
+    }
+    c.restore();
+  }
   rider() {
     const { c, r, t, rx: x, deckY: y, unit: v, ry } = this;
     const cfg = getSkinConfig(this.skin);
@@ -1288,8 +853,7 @@ export class Scene {
     const phase = r.step * tau;
     const sc = this.riderSize * (cfg.scale || 1.08) * (1 - 0.04 * r.alt);
     const a = r.jump / 1.78 + r.alt;
-    const accent = char.accent || cfg.accent || "#2ef5d0",
-      glow = char.glow || cfg.glow || "#38f9d7";
+    const glow = char.glow || cfg.glow || "#38f9d7";
 
     /* 地面接触影 + 赛博底盘反光 */
     const shadowScale =
@@ -1301,51 +865,29 @@ export class Scene {
       sc * (shadowScale - 0.22 * a),
       sc * (0.18 - 0.055 * a),
     );
-    c.globalAlpha = 0.26 * (1 - a);
-    this.oval(x, y, v * 0.52, v * 0.095, accent);
-    c.globalAlpha = 1;
-
-    /* 角色专属被动光环（克劳德霸体符文环） & 高连击/超频递增能量场 */
-    if (!this.reduce) {
-      const comboHeat = clamp(((r.combo || 0) - 4) / 10);
-      const isClaude = char.id === "claude";
-      if (isClaude || comboHeat > 0 || r.air || r.surge > 0.25) {
-        const rad = sc * (0.46 + 0.04 * Math.sin(t * 7));
-        const cy = ry - sc * 0.44;
-        c.save();
-        c.globalCompositeOperation = "lighter";
-        if (isClaude) {
-          /* 克劳德：旋转琥珀金几何霸体环 */
-          c.translate(x, cy);
-          c.rotate(t * 1.4);
-          c.globalAlpha = 0.28 + 0.1 * Math.sin(t * 5);
-          c.strokeStyle = "#ffb703";
-          c.lineWidth = Math.max(1.4, sc * 0.014);
-          c.setLineDash([sc * 0.14, sc * 0.09]);
-          c.beginPath();
-          c.arc(0, 0, rad * 1.02, 0, tau);
-          c.stroke();
-          c.setLineDash([]);
-        } else {
-          const auraAlpha = Math.max(
-            comboHeat * 0.34,
-            r.air ? 0.32 : clamp(r.surge) * 0.22,
-          );
-          c.globalAlpha = auraAlpha;
-          c.strokeStyle = glow;
-          c.lineWidth = Math.max(1.4, sc * (0.012 + comboHeat * 0.014));
-          c.beginPath();
-          c.arc(
-            x,
-            cy,
-            rad,
-            t * 2.2,
-            t * 2.2 + tau * (0.45 + comboHeat * 0.45),
-          );
-          c.stroke();
-        }
-        c.restore();
-      }
+    light(
+      c,
+      x,
+      y + v * 0.16,
+      v * 0.67,
+      v * 1.25,
+      glow,
+      (0.22 + r.fold * 0.2) * clamp(1 - a),
+    );
+    this.wake(motion, glow, sc);
+    if (char.id === "claude" && !this.reduce) {
+      c.save();
+      c.globalCompositeOperation = "lighter";
+      c.translate(x, ry - sc * 0.44);
+      c.rotate(t * 1.4);
+      c.globalAlpha = 0.28 + 0.1 * Math.sin(t * 5);
+      c.strokeStyle = "#ffb703";
+      c.lineWidth = Math.max(1.4, sc * 0.014);
+      c.setLineDash([sc * 0.14, sc * 0.09]);
+      c.beginPath();
+      c.arc(0, 0, sc * (0.46 + 0.04 * Math.sin(t * 7)), 0, tau);
+      c.stroke();
+      c.restore();
     }
 
     /* 护盾力场（Additive 辉光） */
@@ -1444,8 +986,7 @@ export class Scene {
     } else {
       /* 双足跑酷（默认 2 头身 TRAE 宝）：真实双峰步态起伏 + 变道侧身回眸 */
       /* 16 帧 3D 序列已内置真实双峰步态起伏，此处仅叠加超频悬浮与蹲伏微调 */
-      bobY =
-        r.fold * sc * 0.055 + (flying ? Math.sin(t * 6.5) * sc * 0.02 : 0);
+      bobY = r.fold * sc * 0.055 + (flying ? Math.sin(t * 6.5) * sc * 0.02 : 0);
       tilt =
         this.bank * 0.36 +
         r.lean * 0.28 +
@@ -1565,8 +1106,8 @@ export class Scene {
 
     c.save();
     c.translate(x, ry + bobY);
-    if (r.guard && r.alt < 0.08 && !r.reason)
-      c.globalAlpha = 0.73 + 0.27 * Math.cos(32 * t);
+    if (!this.reduce && r.guard && r.alt < 0.08 && !r.reason)
+      c.globalAlpha = 0.86 + 0.14 * Math.cos(24 * t);
     c.rotate(tilt);
     c.scale(sx, sy);
 
@@ -1574,8 +1115,9 @@ export class Scene {
     if (flying) {
       c.save();
       c.globalCompositeOperation = "lighter";
-      if (hasSprite) c.globalAlpha = 0.62;
-      drawCyberWings(c, drawW, drawH, t, accent, glow);
+      c.globalAlpha *= clamp(r.alt * 1.2);
+      c.scale(Math.min(1, (this.w * 0.28) / drawW), 1);
+      drawCyberWings(c, drawW, this.reduce ? 0 : t, glow, r.alt);
       c.restore();
     }
 
@@ -1587,8 +1129,8 @@ export class Scene {
       const jetPower = r.air
         ? 1.05
         : r.surge > 0.1
-          ? 0.85
-          : 0.48 + clamp((r.speed - 18) / 26) * 0.32;
+        ? 0.85
+        : 0.48 + clamp((r.speed - 18) / 26) * 0.32;
       c.save();
       c.globalCompositeOperation = "lighter";
       drawJetPlumes(c, drawW, drawH, t, cfg.thrusters, glow, jetPower);
@@ -1596,6 +1138,7 @@ export class Scene {
     }
 
     if (hasSprite) {
+      this.rim(sprite, cfg, frameIdx, sc, anchorY, glow);
       if (cfg.filter) c.filter = cfg.filter;
       drawSpriteFrame(c, sprite, cfg, frameIdx, drawW, drawH, anchorY);
       if (cfg.filter) c.filter = "none";
@@ -1620,13 +1163,7 @@ export class Scene {
         c.globalCompositeOperation = "lighter";
         c.globalAlpha =
           clamp(this.flashT / Math.max(0.01, this.flashDur)) * 0.85;
-        c.drawImage(
-          this.flashCv,
-          -drawW * 0.5,
-          -drawH * anchorY,
-          drawW,
-          drawH,
-        );
+        c.drawImage(this.flashCv, -drawW * 0.5, -drawH * anchorY, drawW, drawH);
         c.restore();
       }
     } else {
@@ -1638,10 +1175,10 @@ export class Scene {
       const mode = flying
         ? "soar"
         : r.fold > 0.45
-          ? "tuck"
-          : r.jump > 0.24
-            ? "jump"
-            : "run";
+        ? "tuck"
+        : r.jump > 0.24
+        ? "jump"
+        : "run";
       drawTraeBot(
         c,
         w,
@@ -1665,159 +1202,36 @@ export class Scene {
     }
   }
   pursuit() {
-    const { r, c, w, h, t } = this;
-    const near = Math.max(r.danger, r.caught),
-      intro = clamp((2.08 - r.clock) / 1.34);
-    const a = Math.max(
-      near,
-      intro,
-      clamp((2.95 - r.pursuit) * 0.45) * clamp(r.pursuit) * 0.36,
+    const { r, c, w, h } = this;
+    const intro = clamp((2.08 - r.clock) / 1.34);
+    const threat = clamp((r.danger - 0.28) / 0.68);
+    const intensity = Math.max(intro, threat, r.caught);
+    if (intensity <= 0.008) return;
+    const t = this.reduce ? 0 : r.clock;
+    const v = Math.min(h * (0.3 + 0.12 * intensity), w * 0.56);
+    const trackX = clamp(
+      this.rx + (r.chaserX - r.x) * this.lane * 0.8 - v * (0.15 + 0.14 * intro),
+      0.11 * w,
+      0.89 * w,
     );
-    if (a < 0.028 && !r.reason) return;
-    const k = r.reason ? Math.max(a, r.caught) : a;
-    let v = Math.min(h * 0.404, w * 0.59);
-    let flank = clamp((-r.chaserX - 0.34) * 4, -1, 1);
-    let x =
-      this.rx +
-      (r.chaserX - r.x) * this.lane * 0.74 +
-      v *
-        (Math.sin(t * 2.4) * 0.06 + 0.252 * (flank * (1 - intro) - intro)) *
-        k;
-    let top = h + v * (0.09 - 0.837 * k - 0.23 * r.caught - 0.15 * intro);
-    if (r.reason) {
-      top =
-        h +
-        v * (0.09 - 0.837 * Math.max(r.danger, r.caught) - 0.33 * r.caught);
-      x += v * 0.12 * r.caught;
-    }
-    x = clamp(x, 0.086 * w, 0.914 * w);
-    let frame = Math.floor(t * 21) % 8;
+    // 竖屏时把追兵收向画面中下部，给左右角的距离和速度留出空间。
+    const portrait = clamp((1.1 - w / h) * 2);
+    const x = lerp(
+      trackX,
+      w * 0.54 + (trackX - w * 0.5) * 0.34,
+      portrait * (1 - r.caught),
+    );
+    const room = Math.max(0, h - this.deckY - 0.73 * v);
+    const y =
+      h +
+      v * (0.18 - 0.83 * intensity - 0.33 * r.caught - 0.08 * intro) -
+      portrait * intensity * Math.min(room, 0.26 * v);
     c.save();
-    c.translate(x, top + v * 0.012 * Math.cos(t * 17));
+    c.translate(x, y + v * 0.012 * Math.sin(t * 18));
     c.rotate(
-      0.086 * (r.x - r.chaserX) + this.bank * 0.185 + 0.029 * Math.sin(t * 5),
+      0.086 * (r.x - r.chaserX) + this.bank * 0.18 + 0.023 * Math.sin(t * 5),
     );
-    drawBugChase(c, v, frame);
-    c.restore();
-  }
-  mirror() {
-    /* 赛博战术雷达后视镜（彻底替换原海滨沙滩木栈道倒影） */
-    const { r, c, w, h, t } = this,
-      portrait = w / h < 1.01;
-    const wide = portrait
-      ? clamp(w * 0.27, 88, 156)
-      : clamp(h * 0.25, 112, 236);
-    const high = wide * 0.51,
-      edge = portrait
-        ? Math.max(11, w * 0.038)
-        : Math.max(13, Math.min(44, h * 0.0325));
-    const x = edge + wide / 2;
-    const y = portrait
-      ? Math.max(edge, this.safeTop || 0) +
-        Math.min(63, w * 0.117) +
-        high * 0.5 +
-        9
-      : h - edge - high * 0.5 - 16;
-    const hot = Math.max(
-      r.danger,
-      r.caught,
-      r.threat,
-      clamp(r.pursuit) * 0.43,
-    );
-    const col = hot > 0.59 ? "#ff2e63" : hot > 0.22 ? "#ff9e2c" : "#2ef5d0";
-    c.save();
-    c.translate(Math.round(x), Math.round(y));
-    c.scale(wide, wide);
-    const shape = (a, b, width, height, rad) => {
-      c.beginPath();
-      c.moveTo(a + rad, b);
-      c.arcTo(a + width, b, a + width, b + height, rad);
-      c.arcTo(a + width, b + height, a, b + height, rad);
-      c.arcTo(a, b + height, a, b, rad);
-      c.arcTo(a, b, a + width, b, rad);
-      c.closePath();
-    };
-    shape(-0.5, -0.255, 1, 0.51, 0.09);
-    c.save();
-    c.clip();
-    /* 深空赛博倒影背景 */
-    const bg = c.createLinearGradient(0, -0.26, 0, 0.26);
-    bg.addColorStop(0, "#040a14");
-    bg.addColorStop(0.38, "#0a1e2e");
-    bg.addColorStop(0.44, "#040b14");
-    bg.addColorStop(1, "#02060c");
-    c.fillStyle = bg;
-    c.fillRect(-0.52, -0.26, 1.04, 0.52);
-    /* 后方消逝的霓虹数据高速 */
-    this.poly(
-      "#081622",
-      -0.18,
-      -0.085,
-      0.18,
-      -0.085,
-      0.88,
-      0.26,
-      -0.88,
-      0.26,
-    );
-    this.line(-0.18, -0.085, -0.88, 0.26, col, 0.014);
-    this.line(0.18, -0.085, 0.88, 0.26, col, 0.014);
-    for (let i = 0; i < 6; i++) {
-      let z = ((i + r.meters * 0.63) % 6) / 6;
-      let f = z * z,
-        dy = -0.085 + 0.345 * f,
-        dx = 0.18 + 0.7 * f;
-      this.line(-dx, dy, dx, dy, "rgba(46,245,208,0.18)", 0.006);
-      for (let sign of [-1, 1])
-        this.line(
-          sign * dx,
-          dy,
-          sign * dx,
-          dy - 0.04 - f * 0.08,
-          col,
-          0.012 + f * 0.014,
-        );
-    }
-    /* 故障虫逼近目标 + 战术准星 */
-    let scale = 0.44 + 0.26 * hot + 0.07 * clamp(1 - r.gap / 11);
-    let pos = (r.chaserX - r.x) * 0.142 + 0.045 * Math.sin(t * 2.53);
-    c.translate(pos, 0.018 + 0.008 * Math.sin(t * 12));
-    c.rotate((r.chaserX - r.x) * -0.08);
-    c.save();
-    c.translate(0, -scale * 0.04 - hot * 0.07);
-    drawBugHead(c, scale);
-    c.restore();
-    if (hot > 0.28) {
-      c.strokeStyle = "#ff2e63";
-      c.lineWidth = 0.012;
-      c.globalAlpha = 0.45 + 0.4 * Math.sin(t * 14);
-      c.beginPath();
-      c.arc(0, -scale * 0.04, scale * 0.34, 0, tau);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-    c.restore();
-    /* 玻璃态外框 */
-    shape(-0.5, -0.255, 1, 0.51, 0.09);
-    c.strokeStyle = "rgba(255,255,255,0.16)";
-    c.lineWidth = 0.032;
-    c.stroke();
-    c.strokeStyle = col;
-    c.lineWidth = 0.016;
-    c.stroke();
-    /* 底部距离读数芯片 */
-    shape(-0.27, 0.16, 0.54, 0.195, 0.08);
-    c.fillStyle = "#06121d";
-    c.fill();
-    c.lineWidth = 0.015;
-    c.strokeStyle = col;
-    c.stroke();
-    c.scale(1 / 1000, 1 / 1000);
-    c.font = "800 124px " + MONO;
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.fillStyle = col;
-    c.fillText(r.gap.toFixed(1) + " m", 0, 258);
+    drawBugChase(c, v, t);
     c.restore();
   }
   draw(r, dt) {
@@ -1861,7 +1275,6 @@ export class Scene {
     this.hump = Math.sin(m * 0.056);
     const next = r.corner ? r.corner.z - m : 9999,
       L = Ride.arcLength;
-    this.lastEnd = r.previous ? r.previous.z + L - m : -20;
     this.far = Math.min(114, next + L + 81);
     this.clearTo = Math.min(
       103,
@@ -1915,8 +1328,9 @@ export class Scene {
       c.rotate(tilt);
       c.translate(-w / 2, -h / 2);
     }
-    this.ocean();
+    drawCity(this);
     this.deck();
+    if (r.victory && !this.reduce) this.finishGate(r.finishTime ?? 0);
     let n = Math.floor(m / 4.96) + 23;
     let i = r.items.length - 1,
       drawn = false;
@@ -1926,7 +1340,14 @@ export class Scene {
         let o = r.items[i--],
           z = o.z - m;
         if (z > this.clearTo || z < -0.48) continue;
-        if (z > 66) c.globalAlpha = clamp((103 - z) / 37);
+        c.globalAlpha = clamp((94 - z) / 66);
+        if (
+          o.kind === "stack" ||
+          o.kind === "gate" ||
+          o.kind === "box" ||
+          o.kind === "arch"
+        )
+          c.globalAlpha *= 1 - 0.62 * alt;
         this.object(o, z, this.point(z, o.lane));
         c.globalAlpha = 1;
       }
@@ -1940,15 +1361,6 @@ export class Scene {
         this.rail(n, d);
         if (r.corner && d < next + L && d > next + 1 && d > -0.5)
           this.turnSign(r.corner, d);
-        if (
-          n % 19 === 6 &&
-          d > -0.8 &&
-          d < next - 15 &&
-          d > this.lastEnd + 8 &&
-          r.alt < 0.16 &&
-          Math.abs(this.sa) < 0.04
-        )
-          this.flags(this.point(d), n);
         c.globalAlpha = 1;
       }
       n--;
@@ -1970,24 +1382,27 @@ export class Scene {
         continue;
       if (arch && r.alt > 0.08) continue;
       if (inline && !arch && !r.jump && r.alt < 0.1 && o.used) continue;
-      if (z < -3 && arch) c.globalAlpha = clamp((z + 5) / 2);
+      if (arch) {
+        // 已越过的横杆迅速淡出，保留滑铲动作和下一排障碍的视野。
+        if (z <= -3.35) continue;
+        c.globalAlpha = 0.82 * clamp((z + 3.35) / 2.87);
+      }
       this.object(o, z, this.point(z, o.lane));
       c.globalAlpha = 1;
     }
     this.effects(dt);
-    this.pursuit();
+    if (!r.victory) this.pursuit();
     c.restore();
-    if (r.danger > 0.09 || r.reason) {
+    if (!r.victory && (r.danger > 0.09 || r.reason)) {
       const intensity =
-        Math.max(r.danger, r.caught) * (0.54 + 0.12 * Math.sin(this.t * 10));
+        Math.max(r.danger, r.caught) *
+        (this.reduce ? 0.42 : 0.53 + 0.12 * Math.sin(this.t * 10));
       const R = this.radarR;
       c.globalAlpha = intensity;
       c.drawImage(this.vignette, w * 0.5 - R, h * 0.48 - R, R * 2, R * 2);
       c.globalAlpha = 1;
     }
-    this.mirror();
   }
 }
-
 
 installSceneVfx(Scene);

@@ -1,72 +1,90 @@
       /* ===== 实机 HUD ===== */
       #hud {
+        --top: max(var(--safe-top), var(--edge));
+        --right: max(env(safe-area-inset-right, 0px), var(--edge));
+        --left: max(env(safe-area-inset-left, 0px), var(--edge));
+        --bottom: max(env(safe-area-inset-bottom, 0px), var(--edge));
+        --status-y: calc(var(--top) + clamp(83px, 13.5vmin, 116px));
+        background: linear-gradient(#020814c9, transparent 24%, transparent 78%, #0108175c);
         pointer-events: none;
         color: var(--ink);
       }
       #hud button {
         pointer-events: all;
       }
+      #tokenPill {
+        padding: 0 14px;
+        gap: 9px;
+        font-size: calc(var(--sz) * .59);
+      }
+      #tokenPill:not(.low) {
+        border-color: #ffcc59;
+        background: linear-gradient(105deg,#212332f2,#081522dc);
+        box-shadow: inset 0 0 0 1px #96c6d837;
+      }
+      #tokenPill:not(.low) #count {
+        color: #f3fcff !important;
+        text-shadow: 0 1px 5px #0009;
+      }
+      #tokenPill span {
+        font: 700 .52em var(--sans);
+        color: #ffe197;
+        margin: .25em 0 0;
+      }
+      #tokenPill img {
+        filter: drop-shadow(0 0 7px #fcbe3840);
+      }
       .centerStat {
         position: absolute;
-        top: max(var(--safe-top), var(--edge));
+        top: var(--top);
         left: 50%;
         transform: translateX(-50%);
         text-align: center;
+        white-space: nowrap;
+        font-family: var(--mono);
+        text-shadow: 0 2px 9px #030714;
       }
       #distance {
-        font-family: var(--mono);
-        font-size: clamp(28px, 5.2vmin, 48px);
+        font-size: clamp(28px, 5.8vmin, 52px);
         font-weight: 900;
         line-height: 1;
-        letter-spacing: -0.02em;
         font-variant-numeric: tabular-nums;
         color: #f2ffff;
-        text-shadow:
-          0 4px 18px rgba(0, 0, 0, 0.75),
-          0 0 20px rgba(0, 240, 255, 0.42);
       }
       #distance small {
-        font-size: 0.54em;
-        color: var(--cyan);
-        font-weight: 800;
+        font-size: .49em;
+        color: #bcd9e5;
+        font-weight: 700;
+      }
+      #meter, #chargeBar {
+        position: relative;
+        height: 5px;
+        background: #94b5d14d;
+        --step: 10%;
+        mask-image: repeating-linear-gradient(90deg, #000 0 calc(var(--step) - 3px), transparent 0 var(--step));
       }
       #meter {
-        width: clamp(130px, 24vmin, 252px);
-        height: 10px;
-        margin: 10px auto 0;
-        position: relative;
-        background: rgba(5, 12, 22, 0.88);
-        border: 1px solid rgba(0, 240, 255, 0.45);
-        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+        margin: 10px auto 8px;
+        width: clamp(160px, 33vmin, 288px);
       }
-      #meter i {
+      #meter i, #chargeBar i {
         display: block;
         height: 100%;
-        width: 100%;
         transform-origin: left;
         transform: scaleX(0);
-        background: linear-gradient(90deg, #00a8ff, #00f0ff, #fcee0a);
-        transition: transform 0.12s linear;
+        background: linear-gradient(90deg, #1dcbdb, #68ffee);
+        transition: transform .1s linear;
       }
-      #meter svg {
-        position: absolute;
-        left: -14px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 18px;
-        height: 18px;
-        color: var(--cyan);
-        filter: drop-shadow(0 0 6px var(--cyan));
+      #stage {
+        color: #dfedf5;
+        font-size: clamp(13px, 2vmin, 17px);
+        font-weight: 650;
+        letter-spacing: .06em;
       }
-      #meter.flying {
-        border-color: var(--yellow);
-        box-shadow: 0 0 18px rgba(252, 238, 10, 0.7);
+      #stage b {
+        color: #71f9e7;
+        margin-right: .28em;
       }
-      #meter.flying i {
-        background: linear-gradient(90deg, var(--yellow), #ffffff);
-      }
-
       .itemrow {
         position: absolute;
         left: max(env(safe-area-inset-left, 0px), var(--edge));
@@ -96,22 +114,86 @@
         object-fit: contain;
         color: var(--cyan);
       }
-      #combo {
+      #energy {
         position: absolute;
-        right: max(env(safe-area-inset-right, 0px), var(--edge));
-        top: calc(max(var(--safe-top), var(--edge)) + var(--sz) + 12px);
+        top: var(--top);
+        right: calc(var(--right) + var(--sz) + 22px);
+        width: clamp(125px, 20vmin, 186px);
+        color: #efffff;
         font-family: var(--mono);
-        font-size: clamp(18px, 3.6vmin, 34px);
+        text-align: right;
+        text-shadow: 0 2px 10px #030a18;
+      }
+      #combo {
+        font-size: clamp(23px, 4.9vmin, 43px);
+        height: var(--sz);
+        line-height: var(--sz);
         font-weight: 900;
         font-style: italic;
-        color: var(--red);
-        text-shadow:
-          0 4px 16px rgba(0, 0, 0, 0.78),
-          0 0 18px rgba(255, 42, 109, 0.65);
+        letter-spacing: -.05em;
+        transform-origin: right center;
+        white-space: nowrap;
       }
       #combo small {
-        font-size: 0.58em;
-        color: #ffd1dc;
+        font-size: .49em;
+        color: #6cfbe9;
+        letter-spacing: .05em;
+      }
+      #chargeBar {
+        --step: calc(100% / 7);
+        margin: 7px 0;
+      }
+      .chargeText {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: clamp(13px, 2.05vmin, 18px);
+        font-weight: 750;
+        font-variant-numeric: tabular-nums;
+      }
+      .chargeText b {
+        color: #6cfbe9;
+        font-size: .96em;
+        letter-spacing: .04em;
+      }
+      #energy.flying {
+        filter: drop-shadow(0 0 10px #17e9f696);
+      }
+      #energy.flying #chargeBar i {
+        background: linear-gradient(90deg, #47f5ff, #fffee4);
+      }
+      #pursuit {
+        position: absolute;
+        left: var(--left);
+        bottom: var(--bottom);
+        display: flex;
+        align-items: center;
+        gap: .48em;
+        height: var(--sz);
+        padding: 0 .85em 0 .6em;
+        font: 800 clamp(16px, 2.6vmin, 23px) var(--mono);
+        color: #80eae7;
+        background: #071828ee;
+        clip-path: var(--cut-sm);
+        box-shadow: inset 0 0 0 1px #77d4f65c;
+      }
+      #pursuit svg {
+        width: 1.78em;
+        height: 1.6em;
+      }
+      #pursuit strong {
+        color: #f4fdff;
+        margin-left: .3em;
+        font-size: 1.05em;
+        font-variant-numeric: tabular-nums;
+      }
+      #pursuit.danger {
+        background: linear-gradient(120deg,#4a1025f2,#22091bf2);
+        color: #ff7386;
+        box-shadow: inset 0 0 0 1.5px #ff4266;
+      }
+      #pursuit.danger svg {
+        filter: drop-shadow(0 0 6px #ff3159b0);
       }
       #speed {
         position: absolute;
@@ -161,7 +243,7 @@
         animation: appear 0.18s ease-out both;
       }
       #banner {
-        top: calc(max(var(--safe-top), var(--edge)) + 88px);
+        top: var(--status-y);
         color: var(--yellow);
         border-color: var(--yellow);
         z-index: 4;
@@ -174,7 +256,7 @@
         z-index: 8;
       }
       #cue {
-        bottom: max(5.5%, env(safe-area-inset-bottom, 0px));
+        bottom: var(--bottom);
         font-size: clamp(13px, 2vmin, 15.5px);
         color: #d6f6ff;
       }
@@ -377,7 +459,7 @@
         z-index: 5;
         pointer-events: none;
         right: max(env(safe-area-inset-right, 0px), var(--edge));
-        top: calc(max(var(--safe-top), var(--edge)) + var(--sz) + 12px);
+        bottom: calc(var(--bottom) + var(--sz) + 12px);
         min-width: 148px;
         padding: 9px 12px 10px;
         background: linear-gradient(
@@ -426,10 +508,8 @@
         font-style: normal;
         font-size: 1.12em;
         font-weight: 900;
-        color: var(--red);
         font-variant-numeric: tabular-nums;
-        -webkit-text-stroke: 0.8px #fff;
-        paint-order: stroke fill;
+        color: #ff8195;
         text-shadow:
           0 0 14px rgba(255, 42, 109, 0.85),
           0 2px 0 rgba(0, 0, 0, 0.55);
@@ -472,7 +552,7 @@
       /* ===== 全息转向提示 ===== */
       #turnPrompt {
         position: absolute;
-        top: calc(max(var(--safe-top), var(--edge)) + 90px);
+        top: var(--status-y);
         left: 50%;
         z-index: 4;
         transform: translateX(-50%);
@@ -566,3 +646,114 @@
         color: var(--red);
       }
 
+      #hud.cleared > :not(.centerStat, #finishLight) {
+        display: none;
+      }
+      #hud.cleared #stage { visibility: hidden; }
+      #finishLight {
+        position: absolute;
+        top: 23%;
+        width: 100%;
+        text-align: center;
+        text-shadow: 0 3px 6px #051023, 0 0 27px #ffc651;
+        animation: releaseIn .38s cubic-bezier(.2,.9,.2,1) both;
+      }
+      #finishLight b {
+        display: block;
+        color: #fff9d8;
+        font-size: clamp(36px,9vmin,96px);
+        font-style: italic;
+        letter-spacing: .12em;
+        padding-left: .12em;
+      }
+      #finishLight span {
+        display: inline-block;
+        margin-top: .45em;
+        padding: .28em .9em;
+        color: #fff2b3;
+        font: 800 clamp(12px,2.4vmin,20px) var(--mono);
+        letter-spacing: .26em;
+        background: #0b1329d9;
+        clip-path: var(--cut-sm);
+      }
+      @keyframes releaseIn {
+        from { opacity: 0; transform: translateY(15px) scale(.9); }
+      }
+      @media (max-width: 760px), (max-height: 520px) {
+        #hud { --edge: 12px; }
+        #tokenPill {
+          padding: 0 9px;
+          gap: 5px;
+          font-size: 19px;
+        }
+        #tokenPill span { display: none; }
+        #meter { width: 140px; margin: 7px auto 5px; }
+        #chargeBar, #meter { height: 4px; }
+        #energy { width: 108px; right: calc(var(--right) + var(--sz) + 13px); }
+        #chargeBar { margin: 5px 0 4px; }
+        #combo { font-size: 23px; }
+        #stage, .chargeText { font-size: 12px; }
+        #pursuit { font-size: 14px; padding: 0 10px; gap: .3em; }
+        .itemrow { gap: 4px; }
+        .itemrow span { padding: 4px 7px; font-size: 11px; gap: 4px; }
+        .itemrow img, .itemrow svg { width: 15px; height: 15px; }
+        #banner, #cue { padding: 7px 12px; font-size: 13px; letter-spacing: 0; }
+        #penalty { min-width: 108px; padding: 6px 9px; }
+        #penalty b { font-size: 10px; letter-spacing: .03em; }
+        #penalty ul { gap: 2px; }
+        #penalty li { gap: 7px; font-size: 12px; }
+        #turnPrompt, #turnPrompt.right { padding: 6px 10px; gap: 7px; }
+        .turnArrow { width: 30px; height: 30px; }
+        .turnArrow svg { width: 21px; height: 21px; }
+        #direction { font-size: 16px; }
+        .remain { min-width: 64px; margin-top: 3px; }
+      }
+      @media (max-width: 560px) {
+        #hud { --status-y: calc(var(--top) + 113px); }
+        #energy { top: calc(var(--top) + var(--sz) + 5px); right: var(--right); width: 98px; }
+        #combo { height: 26px; line-height: 26px; font-size: 21px; }
+        #meter { width: clamp(108px, 33vw, 140px); }
+        #distance { font-size: clamp(20px, 6.3vw, 28px); }
+        #cue { top: var(--status-y); bottom: auto; }
+        #hud:has(#banner:not([hidden]), #turnPrompt:not([hidden]), #penalty:not([hidden])) #cue {
+          display: none;
+        }
+        #hud:has(#turnPrompt:not([hidden])) #penalty,
+        #hud:has(#penalty:not([hidden])) #banner {
+          display: none;
+        }
+        #revive { width: max-content; padding: 10px 16px; }
+        #penalty {
+          top: var(--status-y);
+          bottom: auto;
+          right: 0;
+          left: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          width: max-content;
+          max-width: 95%;
+          margin: auto;
+          padding: 8px 12px;
+        }
+        #penalty b { display: none; }
+        #penalty ul { display: flex; flex-wrap: wrap; gap: 11px; margin: 0; }
+        #penalty li { gap: 4px; font-size: 13px; }
+        #penalty li span { font-size: 12px; }
+      }
+      @media (max-width: 360px) {
+        #hud { --edge: 8px; }
+        #tokenPill { font-size: 16px; }
+        #stage { letter-spacing: 0; font-size: 11px; }
+        #energy { width: 90px; }
+        .chargeText { font-size: 11px; }
+      }
+      @media (max-height: 520px) {
+        #hud { --status-y: calc(var(--top) + 49px); --edge: 9px; }
+        #stage { display: none; }
+        #meter { width: 145px; }
+        #distance { font-size: 25px; }
+        #finishLight { top: 19%; }
+        #speed { font-size: 21px; }
+      }

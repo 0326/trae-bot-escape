@@ -9,12 +9,7 @@ import { createComicIntro } from "./intro.js";
 import { inlineArt, clamp } from "./game/constants.js";
 import { Score } from "./game/audio.js";
 import { Ride } from "./game/ride.js";
-import {
-  images,
-  initFxTextures,
-  loadArt,
-  loadSkinSprite,
-} from "./game/sprites.js";
+import { images, loadArt, loadSkinSprite } from "./game/sprites.js";
 import { Scene } from "./game/scene.js";
 import { createLobby } from "./game/lobby.js";
 
@@ -107,6 +102,7 @@ export function bootGame() {
     before = 0,
     from = 0,
     hitstop = 0,
+    victoryView = null,
     loopId,
     runId = null,
     chargeError = "";
@@ -119,7 +115,7 @@ export function bootGame() {
     lastChain = -1,
     lastItems = "",
     lastDist = -1,
-    fill = -1,
+    lastStage = -1,
     lastRevive = 0;
   let uiBackup = null,
     toastTimer,
@@ -138,8 +134,10 @@ export function bootGame() {
       im.src = c.art;
     }
   }
+  const trackArt = ["fish", "box", "crab", "buoy", "magnet", "captain"];
   const artReady = Promise.all([
-    ...["fish", "box", "crab", "buoy", "magnet", "captain"].map(loadArt),
+    ...trackArt.map(loadArt),
+    loadArt("heroBg").catch(() => null),
     characterReady,
   ]);
   (function hydrateArt() {
@@ -735,23 +733,14 @@ export function bootGame() {
               ? "临时需求"
               : kind === "gap"
                 ? "断连"
-                : "障碍";
+                : "横杆";
         painter.burst(name, 19);
         painter.triggerFlash("#ffffff", 0.14);
         painter.wave("#ff2a6d", 1.7);
         if (!painter.reduce) hitstop = Math.max(hitstop, 0.055);
-        painter.float(
-          obsLabel + " -" + Ride.bugHitTokenCost + " T币",
-          kind === "crab" ? "#ffb43c" : "#ff2a6d",
-          1.12,
-        );
+        $("penalty").firstElementChild.textContent = "撞击 · " + obsLabel;
         penalty(Ride.bugHitTokenCost, kind === "gap" ? 5 : 4.3);
-        banner(
-          run.gap <= 3.4
-            ? "P0 BUG 逼近！"
-            : obsLabel + "！T币 -" + Ride.bugHitTokenCost,
-          0.9,
-        );
+        if (run.gap <= 3.4) banner("P0 BUG 逼近！", 0.9);
         break;
       }
       case "smash":
@@ -767,16 +756,18 @@ export function bootGame() {
         break;
       case "perfect":
         painter.burst("perfect", 12);
-        painter.float("+2 T币", "#38f9d7", 0.92);
-        banner("漂亮！T币 +2", 0.68);
+        painter.wave("#5dfbea", 2.95);
+        painter.float(
+          (o.kind === "gate" || o.kind === "arch" ? "完美滑铲" : "完美跳跃") + " +2",
+          "#71fff0",
+        );
         break;
       case "clear":
         painter.burst("clear", 5);
         break;
       case "ring":
         painter.burst("catch", 19);
-        painter.float("+5 T币", "#fcee0a", 0.92);
-        banner("穿环 +5", 0.61);
+        painter.float("穿环 +5", "#ffdc75", 0.98);
         break;
       case "launch":
         banner("超频冲刺！", 1.1);
@@ -784,29 +775,24 @@ export function bootGame() {
         painter.wave("#38f9d7", 2.4);
         break;
       case "shield":
-        painter.float("护盾 +1", "#38f9d7", 0.9);
         banner("护盾启动", 0.81);
         break;
       case "block":
         painter.float("护盾抵消", "#38f9d7", 0.95);
-        banner("挡住了！", 0.62);
         painter.burst(name, 22);
         painter.triggerFlash("#38f9d7", 0.12);
         painter.wave("#38f9d7", 2.0);
         if (!painter.reduce) hitstop = Math.max(hitstop, 0.035);
         break;
       case "bonus":
-        painter.float("+5 T币", "#fcee0a", 0.92);
-        banner("额外 T币 +5", 0.69);
+        painter.float("额外 +5 T币", "#ffdc75", 0.92);
         break;
       case "magnet":
         painter.float("磁铁 5s", "#00f0ff", 0.9);
-        banner("T币磁铁！", 0.75);
         break;
       case "boost":
         painter.burst("land", 20);
         painter.wave("#00f0ff", 1.9);
-        painter.float("加速！", "#00f0ff", 0.9);
         banner("加速！", 0.6);
         break;
       case "stage":
@@ -861,10 +847,6 @@ export function bootGame() {
       case "victory":
         lastCue = lastBanner = 0;
         score.run(false);
-        banner("发布成功！最后一公里完成！", 2.2);
-        painter.burst("perfect", 60);
-        setTimeout(() => painter.burst("perfect", 40), 220);
-        setTimeout(() => painter.burst("clear", 46), 460);
         break;
       case "caught":
         lastCue = lastBanner = 0;
@@ -872,7 +854,8 @@ export function bootGame() {
         painter.burst("hit", 26);
         break;
       case "end":
-        finish(true);
+        if (run.victory) celebrate();
+        else finish(true);
         break;
     }
   }
@@ -976,7 +959,15 @@ export function bootGame() {
       d = Math.min(Ride.goalMeters, Math.floor(run.progressMeters));
     if (d !== lastDist) {
       lastDist = d;
-      $("distance").firstChild.textContent = d;
+      $("distance").firstElementChild.textContent = d;
+      $("meter").firstElementChild.style.transform =
+        "scaleX(" + clamp(d / Ride.goalMeters) + ")";
+    }
+    if (lastStage !== run.stage) {
+      lastStage = run.stage;
+      const [section, number, ...name] = Ride.stageLabel(lastStage).split(" ");
+      $("stage").firstElementChild.textContent = section + " " + number;
+      $("stage").lastElementChild.textContent = name.join(" ");
     }
     if (t >= lastBanner) $("banner").hidden = true;
     if (t >= lastCue) $("cue").hidden = true;
@@ -1016,7 +1007,7 @@ export function bootGame() {
       const dropped = lastCount > remTok;
       $("count").textContent = lastCount = remTok;
       $("tokenPill")?.classList.toggle("low", remTok <= 15);
-      if (increased)
+      if (increased && !painter.reduce)
         $("count").animate(
           [{ transform: "scale(1.23)" }, { transform: "scale(1)" }],
           { duration: 146 },
@@ -1033,29 +1024,34 @@ export function bootGame() {
     if (lastChain !== run.streak) {
       lastChain = run.streak;
       $("combo").innerHTML =
-        lastChain > 3
-          ? "<small>连击 </small>×" +
-            lastChain +
-            (lastChain % 10 === 0
-              ? "<small> +" + run.comboBonus + "</small>"
-              : "")
-          : "";
-      if (lastChain >= 5)
+        lastChain > 3 ? "<small>连击</small> ×" + lastChain : "";
+      if (lastChain > 3 && !painter.reduce)
         $("combo").animate(
-          [{ transform: "scale(1.1)" }, { transform: "scale(1)" }],
-          { duration: 170 },
+          [
+            { transform: "scale(1.12)", color: "#ffdc75" },
+            { transform: "scale(1)" },
+          ],
+          { duration: 180 },
         );
     }
-    let f = clamp(run.progressMeters / Ride.goalMeters);
-    if (Math.abs(f - fill) > 0.002) {
-      fill = f;
-      $("meter").classList.toggle("flying", run.air);
-      $("meter").firstElementChild.style.transform = "scaleX(" + f + ")";
+    // 连击会超时，超频只在集满后重置。两者分别取值。
+    const charge = run.air
+      ? (Math.ceil(run.glide * 10) / 10).toFixed(1) + " s"
+      : run.charge + " / " + Ride.goal;
+    if ($("chargeValue").textContent !== charge) {
+      $("chargeValue").textContent = charge;
+      $("energy").classList.toggle("flying", run.air);
+      $("energy").querySelector("b").textContent = run.air ? "超频中" : "超频";
+      const fraction = run.air ? run.glide / Ride.glide : run.charge / Ride.goal;
+      $("chargeBar").firstElementChild.style.transform =
+        "scaleX(" + clamp(fraction) + ")";
     }
+    const gap = run.gap.toFixed(1) + " m";
+    if ($("pursuitGap").textContent !== gap) $("pursuitGap").textContent = gap;
+    $("pursuit").classList.toggle("danger", run.gap <= 5.4);
     let ids = [
       run.shield,
       Math.ceil(run.magnet),
-      Math.ceil(run.glide),
       run.revives,
       run.pace,
       run.tokenDrainMultiplier,
@@ -1101,28 +1097,27 @@ export function bootGame() {
               img("magnet", "磁铁") +
               Math.ceil(run.magnet) +
               "s</span>"
-            : "") +
-        (run.air
-          ? "<span>" + sym("wing") + Math.ceil(run.glide) + "s</span>"
-          : "");
+            : "");
     }
     const teach = (msg, sec) => {
       cue(msg, sec);
       run.note++;
     };
     if (state === "riding") {
+      // 教学按跑道中的障碍坐标触发。发布进度与跑道距离不同步。
+      const route = run.meters;
       if (run.note === 0)
         teach(
           touch() ? "左右滑动，绕开临时需求" : "← → 换道，绕开临时需求",
           1.94,
         );
-      if (run.note === 1 && d > 36)
+      if (run.note === 1 && route > 36)
         teach(touch() ? "上滑跳过 P1 BUG" : "↑ 或 W，跳过 P1 BUG", 1.38);
-      if (run.note === 2 && d >= 68)
+      if (run.note === 2 && route >= 68)
         teach(touch() ? "按箭头方向滑动" : "按箭头方向转弯", 1.58);
-      if (run.note === 3 && d >= 114)
+      if (run.note === 3 && route >= 114)
         teach(touch() ? "下滑钻过横杆" : "按 ↓ 钻过横杆", 1.17);
-      if (run.note === 4 && d >= 169)
+      if (run.note === 4 && route >= 169)
         teach(touch() ? "上滑飞越断连" : "按 ↑ 飞越断连", 1.2);
     }
     if (
@@ -1147,6 +1142,57 @@ export function bootGame() {
     }
     save();
   }
+  // 胜利后只推进镜头和特效，计时、T币与结算对象都停在越线瞬间。
+  function celebrate() {
+    state = "celebrating";
+    hitstop = 0;
+    hidePenalty();
+    ui();
+    $("hud").classList.add("cleared");
+    $("finishLight").hidden = false;
+    const view = Object.assign(Object.create(run), {
+      caught: 0,
+      danger: 0,
+      reason: "",
+      bump: 0,
+      shake: 0,
+      guard: 0,
+      items: [],
+      rings: [],
+      finishTime: 0,
+    });
+    victoryView = view;
+    painter.draw(view, 0);
+    if (painter.reduce || document.hidden) {
+      finish(true);
+      return;
+    }
+    const startTime = performance.now();
+    painter.burst("perfect", 48);
+    function frame(ms) {
+      if (state !== "celebrating" || view !== victoryView) return;
+      const elapsed = Math.max(0, (ms - startTime) / 1000);
+      if (elapsed >= 1.35) {
+        finish(true);
+        return;
+      }
+      const dt = clamp(elapsed - view.finishTime, 0, 0.074);
+      if (view.finishTime < 0.22 && elapsed >= 0.22)
+        painter.burst("clear", 36, -1.3);
+      if (view.finishTime < 0.46 && elapsed >= 0.46)
+        painter.burst("perfect", 36, 1.3);
+      view.finishTime = elapsed;
+      view.clock = run.clock + elapsed;
+      const coast = (1 - Math.exp(-elapsed * 2.6)) / 2.6;
+      view.meters = run.meters + run.speed * coast;
+      view.step = run.step + run.speed * 0.081 * coast;
+      view.jump = run.jump * Math.exp(-elapsed * 8);
+      view.fold = run.fold * Math.exp(-elapsed * 8);
+      painter.draw(view, dt);
+      loopId = requestAnimationFrame(frame);
+    }
+    loopId = requestAnimationFrame(frame);
+  }
   function animate(ms) {
     if (state !== "riding") return;
     const rawDt = clamp((ms - from) * 0.001, 0, 0.074);
@@ -1158,6 +1204,7 @@ export function bootGame() {
       const dt = rawDt * (run.recovery > 0 ? 0.56 : 1);
       const steps = Math.max(1, Math.ceil(dt * 90));
       for (let i = 0; i < steps; i++) run.tick(dt / steps);
+      if (run.victory) return;
       painter.draw(run, dt);
     }
     ui();
@@ -1321,6 +1368,7 @@ export function bootGame() {
   async function start() {
     if (
       state === "loading" ||
+      state === "celebrating" ||
       state === "countdown" ||
       state === "riding" ||
       state === "revive"
@@ -1361,9 +1409,7 @@ export function bootGame() {
     } catch {
       try {
         await Promise.all(
-          Object.keys(images)
-            .filter((n) => !images[n].naturalWidth)
-            .map(loadArt),
+          trackArt.filter((key) => !images[key]?.width).map(loadArt),
         );
       } catch {
         clearTimeout(id);
@@ -1400,7 +1446,7 @@ export function bootGame() {
     lastChain = -1;
     lastDist = -1;
     lastItems = "";
-    fill = -1;
+    lastStage = -1;
     lastRevive = 0;
     $("revive").hidden = true;
     hidePenalty();
@@ -1408,6 +1454,9 @@ export function bootGame() {
     $("home").hidden = true;
     $("track").hidden = false;
     $("hud").hidden = false;
+    $("hud").classList.remove("cleared");
+    $("finishLight").hidden = true;
+    victoryView = null;
     painter.character = char;
     painter.clothes(char.skin);
     hitstop = 0;
@@ -1486,6 +1535,7 @@ export function bootGame() {
   function finish(crash) {
     cancelCountdown();
     state = "result";
+    $("finishLight").hidden = true;
     bank();
     score.run(false);
     cancelAnimationFrame(loopId);
@@ -1567,6 +1617,7 @@ export function bootGame() {
     state = "home";
     cancelAnimationFrame(loopId);
     run = null;
+    victoryView = null;
     reflect();
     $("revive").hidden = true;
     lastRevive = 0;
@@ -1699,7 +1750,7 @@ export function bootGame() {
   };
   window.addEventListener("resize", () => {
     painter.resize();
-    if (run) painter.draw(run, 0);
+    if (run) painter.draw(victoryView || run, 0);
   });
   /* 音频生命周期：切走页面时暂停全部声音，页面销毁时释放音频，避免多页面叠加播放 */
   function pauseAllAudio() {
@@ -1731,12 +1782,14 @@ export function bootGame() {
         cancelCountdown();
         state = "paused";
         pausePanel();
-      } else pause();
+      } else if (state === "celebrating") finish(true);
+      else pause();
     } else resumeAllAudio();
   });
   document.addEventListener("freeze", pauseAllAudio);
   window.addEventListener("pagehide", (e) => {
     pauseAllAudio();
+    if (state === "celebrating") finish(true);
     if (!e.persisted) destroyAllAudio();
   });
   window.addEventListener("pageshow", (e) => {

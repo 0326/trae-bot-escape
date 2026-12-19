@@ -4,8 +4,8 @@
 export const ART = {
   heroBg: './assets/art/hero-bg.webp',
   titleLogo: './assets/art/title-logo.webp',
-  fish: './assets/art/token.webp',
-  box: './assets/art/temp-req.webp',
+  fish: './assets/art/t-coin.svg',
+  box: './assets/art/req-crate.svg',
   crab: './assets/art/p1-bug.webp',
   captain: './assets/art/p0-bug.webp',
   buoy: './assets/art/shield.webp',

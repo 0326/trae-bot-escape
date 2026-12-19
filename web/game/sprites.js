@@ -1,7 +1,5 @@
 import { SKIN_REGISTRY } from "../assets.js";
-import { MONO, inlineArt, clamp, tau } from "./constants.js";
-
-const skyNames = [];
+import { inlineArt, clamp, tau } from "./constants.js";
 
 /* ================= TRAE 宝：程序化像素机器人 ================= */
 export const SKINS = [
@@ -131,7 +129,18 @@ export function segBlock(g, x1, y1, x2, y2, t, colTop, colBot, rimCol) {
   }
   g.restore();
 }
-export function drawBoot(g, fx, fy, bw, bh, angle, colTop, colBot, glowCol, thrust) {
+export function drawBoot(
+  g,
+  fx,
+  fy,
+  bw,
+  bh,
+  angle,
+  colTop,
+  colBot,
+  glowCol,
+  thrust,
+) {
   g.save();
   g.translate(fx, fy);
   g.rotate(angle);
@@ -187,10 +196,10 @@ export function drawTraeBot(g, w, h, phaseOrFrame, mode, skinIdx, surge = 0) {
   const bob = fly
     ? Math.sin(spin * 2) * h * 0.016
     : jump
-      ? -h * 0.02
-      : tuck
-        ? h * 0.075
-        : -Math.abs(cw) * h * 0.034;
+    ? -h * 0.02
+    : tuck
+    ? h * 0.075
+    : -Math.abs(cw) * h * 0.034;
   const hipY = h * (tuck ? 0.74 : fly ? 0.66 : 0.68) + bob;
   const bodyW = w * (tuck ? 0.285 : 0.275),
     bodyH = h * (tuck ? 0.165 : 0.195);
@@ -365,18 +374,7 @@ export function drawTraeBot(g, w, h, phaseOrFrame, mode, skinIdx, surge = 0) {
   /* 4. 3D 方块躯干 */
   const swayX = fly ? 0 : sw * w * 0.012;
   const bx = cx - bodyW / 2 + swayX;
-  box3d(
-    g,
-    bx,
-    bodyTop,
-    bodyW,
-    bodyH,
-    h * 0.034,
-    topCol,
-    midCol,
-    K.trim,
-    edge,
-  );
+  box3d(g, bx, bodyTop, bodyW, bodyH, h * 0.034, topCol, midCol, K.trim, edge);
   const ty = bodyTop + bodyH * 0.26;
   g.save();
   g.fillStyle = K.eye;
@@ -560,75 +558,49 @@ export function drawTraeBot(g, w, h, phaseOrFrame, mode, skinIdx, surge = 0) {
 }
 
 /* 追兵：P0 BUG 机械巨蛛（追到即发布失败） */
-export function drawBugChase(g, v, frame) {
-  const f = (((frame | 0) % 8) + 8) % 8,
-    t = (f / 8) * tau,
-    wob = Math.sin(t),
-    s = v;
-  g.save();
-  const rg = g.createRadialGradient(
-    0,
-    s * 0.46,
-    s * 0.04,
-    0,
-    s * 0.46,
-    s * 0.56,
-  );
-  rg.addColorStop(0, "rgba(255,42,109,0.62)");
-  rg.addColorStop(0.55, "rgba(255,42,109,0.2)");
-  rg.addColorStop(1, "rgba(255,42,109,0)");
-  g.fillStyle = rg;
-  g.beginPath();
-  g.arc(0, s * 0.46, s * 0.56, 0, tau);
-  g.fill();
+export function drawBugChase(g, size, t) {
   const pic = images.captain;
-  if (pic && pic.naturalWidth) {
-    const sz = s * 0.94,
-      ox = Math.sin(t * 2) * s * 0.015,
-      oy = wob * s * 0.018;
-    g.drawImage(pic, -sz / 2 + ox, oy, sz, sz);
-    if (f % 3 === 0) {
-      g.globalAlpha = 0.42;
-      g.fillStyle = "#ff2e63";
-      g.fillRect(-sz * 0.42, s * 0.28 + oy, sz * 0.84, s * 0.022);
-      g.fillStyle = "#38f9d7";
-      g.fillRect(-sz * 0.34, s * 0.52 + oy, sz * 0.68, s * 0.016);
-      g.globalAlpha = 1;
+  if (!pic?.naturalWidth) return;
+  g.save();
+  g.scale(size, size);
+  light(g, 0, 0.41, 0.8, 0.47, "#ff254b", 0.39);
+  for (const side of [-1, 1]) {
+    const beat = 0.5 + 0.5 * Math.sin(t * 18 + (side * Math.PI) / 2);
+    const x = side * (0.49 + beat * 0.075),
+      y = 0.075 + 0.18 * beat;
+    g.beginPath();
+    g.moveTo(side * 0.26, 0.47 + 0.025 * beat);
+    g.lineTo(x, y);
+    for (const [color, width] of [
+      ["#160b1b", 0.043],
+      ["#af284b", 0.016],
+      ["#ff7895", 0.005],
+    ]) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
     }
-    const label = "P0 BUG",
-      fs = Math.max(10, Math.round(s * 0.082));
-    g.font = "900 " + fs + "px " + MONO;
-    const tw = g.measureText(label).width,
-      bw = tw + fs * 1.1,
-      bh = fs * 1.45,
-      by = oy + s * 0.02;
-    g.fillStyle = "rgba(26,6,14,0.92)";
-    g.strokeStyle = "#ff2a6d";
-    g.lineWidth = Math.max(1.2, s * 0.008);
-    g.fillRect(-bw / 2, by, bw, bh);
-    g.strokeRect(-bw / 2, by, bw, bh);
-    g.fillStyle = "#ff5c8a";
-    g.textAlign = "center";
-    g.textBaseline = "middle";
-    g.fillText(label, 0, by + bh * 0.54);
+    g.beginPath();
+    g.moveTo(x - side * 0.027, y + 0.02);
+    g.lineTo(x + side * 0.015, y - 0.012);
+    g.lineTo(x + side * 0.12, y + 0.18);
+    g.lineTo(x + side * 0.04, y + 0.095);
+    g.closePath();
+    g.fillStyle = "#161929";
+    g.fill();
+    g.strokeStyle = "#ef2448";
+    g.lineWidth = 0.008;
+    g.stroke();
+    g.beginPath();
+    g.arc(x, y, 0.016, 0, tau);
+    g.fillStyle = "#fff1de";
+    g.fill();
+    g.stroke();
+    light(g, x, y, 0.15, 0.13, "#ff325e", 0.74);
   }
-  g.restore();
-}
-
-/* 后视镜里的赛博故障虫头像 */
-export function drawBugHead(g, s) {
-  g.save();
-  const rg = g.createRadialGradient(0, 0, s * 0.05, 0, 0, s * 0.55);
-  rg.addColorStop(0, "rgba(255,46,99,0.58)");
-  rg.addColorStop(1, "rgba(255,46,99,0)");
-  g.fillStyle = rg;
-  g.beginPath();
-  g.arc(0, 0, s * 0.55, 0, tau);
-  g.fill();
-  const pic = images.captain;
-  if (pic && pic.naturalWidth) {
-    g.drawImage(pic, -s * 0.48, -s * 0.48, s * 0.96, s * 0.96);
-  }
+  g.drawImage(pic, -0.5, 0, 1, 1);
+  light(g, 0, 0.145, 0.22, 0.17, "#ff325e", 0.48);
+  light(g, 0, 0.145, 0.28, 0.011, "#ff6748", 0.8);
   g.restore();
 }
 
@@ -644,18 +616,29 @@ export function makeRadialTex(size, stops) {
   ct.fillRect(0, 0, size, size);
   return cv;
 }
-export function makeTowerTex() {
-  const cv = document.createElement("canvas");
-  cv.width = 1;
-  cv.height = 64;
-  const ct = cv.getContext("2d");
-  const gr = ct.createLinearGradient(0, 0, 0, 64);
-  gr.addColorStop(0, "#0b1826");
-  gr.addColorStop(1, "#040a12");
-  ct.fillStyle = gr;
-  ct.fillRect(0, 0, 1, 64);
-  return cv;
+// 仅缓存固定色板的光斑。位置和半径跟随场景变化，透明度继承外层远景淡出。
+const lights = new Map();
+export function light(c, x, y, rx, ry, color, alpha) {
+  if (alpha <= 0 || rx <= 0 || ry <= 0) return;
+  let tex = lights.get(color);
+  if (!tex) {
+    tex = makeRadialTex(96, [
+      [0, color],
+      [0.34, color + "88"],
+      [0.74, color + "22"],
+      [1, color + "00"],
+    ]);
+    lights.set(color, tex);
+  }
+  const prev = c.globalAlpha;
+  const mode = c.globalCompositeOperation;
+  if (mode !== "lighter") c.globalCompositeOperation = "lighter";
+  c.globalAlpha = prev * clamp(alpha);
+  c.drawImage(tex, x - rx, y - ry, 2 * rx, 2 * ry);
+  c.globalAlpha = prev;
+  if (mode !== "lighter") c.globalCompositeOperation = mode;
 }
+
 export function initFxTextures() {
   images.shadow = makeRadialTex(96, [
     [0, "rgba(2,8,16,0.74)"],
@@ -667,16 +650,6 @@ export function initFxTextures() {
     [0.4, "rgba(46,245,208,0.22)"],
     [1, "rgba(0,0,0,0)"],
   ]);
-  images.foam = makeRadialTex(128, [
-    [0, "rgba(56,249,215,0.44)"],
-    [0.5, "rgba(0,180,255,0.14)"],
-    [1, "rgba(0,0,0,0)"],
-  ]);
-  images.goldAura = makeRadialTex(128, [
-    [0, "rgba(255,214,64,0.78)"],
-    [0.42, "rgba(255,170,12,0.28)"],
-    [1, "rgba(0,0,0,0)"],
-  ]);
 }
 initFxTextures();
 
@@ -685,7 +658,15 @@ export function loadArt(key) {
   let picture = new Image();
   images[key] = picture;
   return new Promise((ok, fail) => {
-    picture.onload = () => ok(picture);
+    picture.onload = () => {
+      // SVG 在 HUD 和教程里可任意缩放，赛道只绘制一次栅格化后的贴图。
+      if (inlineArt[key].endsWith(".svg")) {
+        const cv = buffer(picture.naturalWidth, picture.naturalHeight);
+        cv.getContext("2d").drawImage(picture, 0, 0);
+        images[key] = cv;
+      }
+      ok(images[key]);
+    };
     picture.onerror = () => fail(new Error(key));
     picture.src = inlineArt[key];
   });
@@ -717,34 +698,35 @@ export function loadSkinSprite(skin) {
   });
   return img._promise;
 }
-export function drawCyberWings(g, w, h, t, accent, glow) {
-  const pulse = 0.84 + 0.16 * Math.sin(t * 14);
-  const cx = 0,
-    cy = -h * 0.48;
-  g.save();
+export function drawCyberWings(g, size, t, glow, lift) {
+  const spread = (1.22 + 0.04 * Math.sin(t * 8)) * lift;
   for (const side of [-1, 1]) {
     g.save();
-    g.translate(cx + side * w * 0.16, cy);
-    for (let layer = 0; layer < 2; layer++) {
-      const span = w * (0.52 - layer * 0.12) * pulse,
-        wingH = h * (0.32 - layer * 0.07);
-      const wg = g.createLinearGradient(0, 0, side * span, -wingH * 0.5);
-      wg.addColorStop(0, glow);
-      wg.addColorStop(0.55, accent);
-      wg.addColorStop(1, "rgba(46,245,208,0)");
-      g.globalAlpha = layer === 0 ? 0.48 : 0.78;
-      g.fillStyle = wg;
+    g.translate(0, -size * 0.47);
+    g.scale(side * size, size);
+    for (let j = 0; j < 4; j++) {
+      const x = spread * (0.92 - j * 0.132),
+        y = -0.46 + 0.149 * j;
+      const blade = g.createLinearGradient(0, 0, x, y);
+      blade.addColorStop(0, "#34baf700");
+      blade.addColorStop(0.45, glow + "86");
+      blade.addColorStop(1, "#a9fff8");
+      g.fillStyle = blade;
       g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(side * span, -wingH * (0.58 - layer * 0.12));
-      g.lineTo(side * span * 0.76, wingH * (0.18 + layer * 0.12));
-      g.lineTo(0, h * 0.14);
-      g.closePath();
+      g.moveTo(0.21, 0.04 + j * 0.024);
+      g.lineTo(x, y);
+      g.lineTo(x * 0.71, y + 0.126);
       g.fill();
+      g.beginPath();
+      g.moveTo(0.24, j * 0.022);
+      g.lineTo(x, y);
+      g.strokeStyle = "#c6ffffad";
+      g.lineWidth = 0.008;
+      g.stroke();
+      light(g, x, y, 0.14, 0.06, glow, 0.7);
     }
     g.restore();
   }
-  g.restore();
 }
 export function drawJetPlumes(g, w, h, t, thrusters, glow, power) {
   const pts =
@@ -805,4 +787,3 @@ export function buffer(w, h) {
 export function palette(pic) {
   return pic;
 }
-

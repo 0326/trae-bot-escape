@@ -5,7 +5,7 @@ import { clamp } from "./constants.js";
 /**
  * 终点冲刺段会清空前方弯道（turns 为空）。
  * 这里给 corner 一个占位对象，保证绘制与更新阶段始终能安全读取 corner.z，
- * 否则跑到最后 150m 时会因 r.corner 为 undefined 抛 "Cannot read ... 'z'" 并卡死。
+ * 否则跑到最后 50m 时会因 r.corner 为 undefined 抛 "Cannot read ... 'z'" 并卡死。
  */
 const STRAIGHT_CORNER = Object.freeze({
   z: 1e9,
@@ -20,6 +20,7 @@ const STRAIGHT_CORNER = Object.freeze({
 
 export class Ride {
   static goalMeters = GAME_CONFIG.goalMeters;
+  static finishZoneMeters = 50;
   static initialTokens = GAME_CONFIG.initialTokens;
   static reviveTokens = GAME_CONFIG.reviveTokens;
   static tokenDrainPerSec = GAME_CONFIG.tokenDrainPerSec;
@@ -274,9 +275,10 @@ export class Ride {
   }
   populate() {
     const r = this.rand;
-    /* 终点冲刺直道：发布进度进入最后 150m 后不再生成障碍与弯道，只铺金币 */
+    /* 终点冲刺直道：发布进度进入最后 50m 后不再生成障碍与弯道，只铺金币 */
     const inFinishZone =
-      this.finishAnnounced || this.progressMeters >= Ride.goalMeters - 150;
+      this.finishAnnounced ||
+      this.progressMeters >= Ride.goalMeters - Ride.finishZoneMeters;
     while (this.next < this.meters + 172) {
       if (inFinishZone) {
         this.next += 24;
@@ -645,7 +647,7 @@ export class Ride {
     /* 进入终点冲刺段：清掉前方障碍与弯道，切直线赛道并提示终点站 */
     if (
       !this.finishAnnounced &&
-      this.progressMeters >= Ride.goalMeters - 150
+      this.progressMeters >= Ride.goalMeters - Ride.finishZoneMeters
     ) {
       this.finishAnnounced = true;
       this.items = this.items.filter(

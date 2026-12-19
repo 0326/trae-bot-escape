@@ -4,7 +4,7 @@ export const inlineArt = { ...ART };
 export const MONO = "'JetBrains Mono','SF Mono',ui-monospace,Menlo,monospace";
 export const SIGN_FONT =
   "'PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif";
-/* 背景大厦的虚构广告位：名字 / 竖招牌部门 / 底层跑马灯 */
+/* 沿途轮换的虚构广告文案：公司名、部门和标语。 */
 export const CITY_ADS = [
   ["摸鱼集团", "对齐部", "摸一会儿，需求不会跑"],
   ["拉齐一下", "拉通组", "本周对齐，下周拉通"],
@@ -36,16 +36,11 @@ export const SIGN_ADS = [
   [],
 ];
 
-/* 三个阶段的天穹/霓虹配色：模块级常量，避免逐帧创建数组 */
-export const STAGE_SKY = [
-  ["#030811", "#071524", "#0c2b3d"],
-  ["#100614", "#220c26", "#3b1636"],
-  ["#040714", "#09102a", "#12204a"],
-];
+/* 关卡交替使用青蓝、暮紫和靛蓝。红色保留给碰撞危险。 */
 export const STAGE_NEON = [
-  ["#2ef5d0", "#00a8ff"],
-  ["#ff2e63", "#ff9e2c"],
-  ["#38f9d7", "#9d4edd"],
+  ["#42e3d1", "#51bcff"],
+  ["#e2b4ff", "#9885ff"],
+  ["#63e1ff", "#657fff"],
 ];
 
 /** 线性插值（模块级，避免热路径创建闭包） */
@@ -65,20 +60,6 @@ export const lerpHex = (a, b, t) => {
   const bl = Math.round(lerp(ca[2], cb[2], t));
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
 };
-
-/** 广告牌文案宽度缓存：按字体+文案只 measureText 一次，实际宽度按字号线性缩放 */
-const TEXT_WIDTHS = new Map();
-export function measuredWidth(g, weight, text, size) {
-  const key = weight + "|" + text;
-  let base = TEXT_WIDTHS.get(key);
-  if (base === undefined) {
-    g.font = weight + " 100px " + SIGN_FONT;
-    base = g.measureText(text).width;
-    TEXT_WIDTHS.set(key, base);
-  }
-  return (base * size) / 100;
-}
-
 
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const tau = 2 * Math.PI;

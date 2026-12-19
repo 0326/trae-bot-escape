@@ -983,7 +983,7 @@
         .logo {
           left: 50%;
           transform: translateX(-50%);
-          top: 8.5%;
+          top: max(7.5%, 56px);
           text-align: center;
           width: 90vw;
         }
@@ -991,7 +991,7 @@
           align-items: center;
         }
         .logoArt {
-          width: min(76vw, 310px);
+          width: min(68vw, 26vh, 310px);
           margin-left: 0;
         }
         .logoSub,
@@ -1001,19 +1001,21 @@
         .heroStage {
           right: auto;
           left: 50%;
-          top: 50%;
-          transform: translate(-50%, -48%);
+          top: max(25vh, 148px);
+          bottom: max(20vh, 144px);
+          transform: translateX(-50%);
           width: min(390px, 92vw);
           gap: 4px;
         }
         .heroBay {
-          height: clamp(200px, 31vh, 270px);
+          flex: 1;
+          min-height: 0;
+          max-height: 32vh;
         }
-        .heroFigureWrap {
-          width: clamp(185px, 28vh, 250px);
-          height: clamp(185px, 28vh, 250px);
-          margin-bottom: 10px;
-        }
+        .logo .who { margin-top: 1px; padding: 2px 8px; font-size: 10px; }
+        #home:has(.who:not([hidden])) .heroStage { margin-top: 16px; }
+        #heroRoster { margin-top: 9px; }
+        .stageSpec { min-height: 122px; }
         .stageArrow {
           width: 40px;
           height: 58px;
@@ -1049,10 +1051,25 @@
           height: 42px;
         }
       }
-      @media (max-height: 560px) and (min-aspect-ratio: 1/1) {
-        .logo {
-          top: 12%;
-        }
+      @media (max-aspect-ratio: 1/1) and (max-height: 740px) {
+        #home .logoBadge { display: none; }
+        .logoArt { width: 23vh; }
+        .heroStage { top: max(23vh, 137px); bottom: 126px; }
+        .stageSpec { gap: 2px; min-height: 102px; }
+        .specTop b { font-size: 16px; }
+        .specSkill { font-size: 11px; letter-spacing: 0; }
+        #heroBuy { height: 30px; margin-top: 2px; }
+        .choices { bottom: 2%; gap: 8px; }
+        .gold { height: 46px; }
+        #heroRoster { max-width: 315px; }
+      }
+      @media (orientation: landscape) and (min-height: 561px) {
+        .heroStage { top: 53%; }
+        .stageSpec { min-height: 136px; }
+        .heroBay { max-height: calc(80vh - 215px); }
+      }
+      @media (max-height: 560px) and (orientation: landscape) {
+
         .logoArt {
           width: clamp(220px, 34vw, 340px);
         }
@@ -1065,17 +1082,22 @@
           bottom: max(4%, env(safe-area-inset-bottom, 0px));
         }
         .heroStage {
-          top: 52%;
+          top: 56%;
           gap: 4px;
-          width: clamp(320px, 42vw, 460px);
+          width: 43vw;
+          right: 3vw;
         }
         .heroBay {
-          height: clamp(180px, 40vh, 260px);
+          height: min(35vh, calc(80vh - 164px));
         }
-        .heroFigureWrap {
-          width: clamp(160px, 36vh, 230px);
-          height: clamp(160px, 36vh, 230px);
-          margin-bottom: 8px;
+        #home .logoBadge { display: none; }
+        #heroRoster { width: min(100%, 80vh); margin-top: 8px; }
+        .stageSpec { gap: 2px; padding: 0; min-height: 108px; }
+        .specTop b { font-size: 16px; }
+        .specSkill { font-size: 12px; }
+        #heroBuy { margin-top: 2px; height: 30px; }
+        .logo {
+          top: 17%;
         }
         .specDesc {
           min-height: auto;

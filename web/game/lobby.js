@@ -1,3 +1,4 @@
+import { Ride } from "./ride.js";
 import { CHARACTERS } from "../assets.js";
 import { ECONOMY, CHARACTER_PRICES } from "../../shared/config.js";
 
@@ -65,6 +66,9 @@ export function createLobby(ctx) {
       '<div class="tipslist"><p>' +
       img("fish") +
       "<span>每次发布要消耗 <b>50</b> T币费用；局内每秒固定消耗 <b>3</b> T币（部分角色技能会有缩放倍数效果）。归零立即发布中断！</span></p>" +
+      "<p>" +
+      img("bolt") +
+      "<span>拾取 <b>" + Ride.goal + "</b> 枚 T币就会自动超频飞行。连击中断时，已积攒的能量会保留。</span></p>" +
       "<p>" +
       img("captain") +
       "<span><b>P0 BUG</b> 在身后紧追，一旦追上就会发布失败，游戏结束！</span></p>" +
@@ -248,6 +252,15 @@ export function createLobby(ctx) {
     const price = CHARACTER_PRICES[ch.id] || 0;
     const banned = ch.id === "claude" && saves.claudeBanned;
     stage.style.setProperty("--hero", ch.accent);
+    stage.style.setProperty("--rim", ch.glow || ch.accent);
+    Array.from($("heroRoster").children).forEach((button, i) => {
+      const entry = CHARACTERS[i];
+      const locked = !saves.ownedChars.includes(entry.id);
+      button.setAttribute("aria-pressed", String(i === idx));
+      button.classList.toggle("locked", locked);
+      button.title = entry.name + (locked ? " · 未解锁" : "");
+      button.setAttribute("aria-label", button.title);
+    });
     stage.classList.toggle("locked", !owned);
     stage.classList.toggle("banned", banned);
     const fig = $("heroFigure"),
@@ -361,6 +374,17 @@ export function createLobby(ctx) {
       next = $("heroNext"),
       bay = $("heroBay"),
       buy = $("heroBuy");
+    CHARACTERS.forEach((ch, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      const portrait = new Image();
+      portrait.alt = "";
+      portrait.src = ch.art;
+      portrait.draggable = false;
+      button.append(portrait);
+      button.onclick = () => selectHeroByIndex(index);
+      $("heroRoster").append(button);
+    });
     if (prev) prev.onclick = () => stepHero(-1);
     if (next) next.onclick = () => stepHero(1);
     if (buy)

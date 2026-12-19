@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240" viewBox="0 0 320 240">
+  <defs>
+    <linearGradient id="steel" x2=".17" y2="1">
+      <stop stop-color="#62657f"/>
+      <stop offset=".25" stop-color="#2b3348"/>
+      <stop offset=".9" stop-color="#101725"/>
+      <stop offset="1" stop-color="#3a2d45"/>
+    </linearGradient>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#260f25"/>
+      <stop offset="1" stop-color="#731c36"/>
+    </linearGradient>
+    <pattern id="warning" width="34" height="28" patternUnits="userSpaceOnUse" patternTransform="skewX(-32)">
+      <rect width="17" height="28" fill="#ff4660"/>
+    </pattern>
+    <g id="brace">
+      <path d="M6 38H31V192L18 213H6Z" fill="#13152a" stroke="#7c4e64" stroke-width="3"/>
+      <path d="M14 53H23V124H14ZM14 134H23V156H14Z" fill="#ff4e6b"/>
+      <path d="M14 134H23V143H14Z" fill="#ffedc5"/>
+    </g>
+  </defs>
+  <path d="M4 30 29 5H291L316 30V209L291 234H29L4 209Z" stroke="#ff4762" stroke-width="7" fill="url(#steel)"/>
+  <path d="M9 29H311L289 7H31Z" fill="#963049"/>
+  <path d="M46 13H274M31 210H289" fill="none" stroke="#ff5366" stroke-width="9"/>
+  <path d="M46 13H163M31 209H107" stroke="#ffe4d9" stroke-width="4"/>
+  <path d="M36 55 49 42H271L284 55V177L272 189H48L36 177Z" stroke="#d04b64" stroke-width="4" fill="url(#screen)"/>
+  <path d="M47 57H273V74H47ZM47 157H273V174H47Z" fill="url(#warning)"/>
+  <text x="160" y="135" font-family="PingFang SC,Microsoft YaHei,sans-serif" text-anchor="middle" font-size="52" font-weight="900" fill="#fff5ec">临时需求</text>
+  <use href="#brace"/>
+  <use href="#brace" transform="translate(320) scale(-1 1)"/>
+</svg>

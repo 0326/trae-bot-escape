@@ -1,5 +1,5 @@
 import { MONO, clamp, tau, lerp } from "./constants.js";
-import { getSkinConfig } from "./sprites.js";
+import { getSkinConfig, light } from "./sprites.js";
 
 class SceneVfxMethods {
   resetFx() {
@@ -78,8 +78,8 @@ class SceneVfxMethods {
       kind === "catch"
         ? ["#fcee0a", "#ffd140", "#fff6c2"]
         : kind === "hit"
-          ? ["#ff2a6d", "#ff7b54", "#ffffff"]
-          : [spark, "#00d8ff", "#eafffb"];
+        ? ["#ff2a6d", "#ff7b54", "#ffffff"]
+        : [spark, "#00d8ff", "#eafffb"];
     const baseY =
       this.ry - v * (kind === "land" || kind === "leap" ? 0.06 : 0.52);
     const count = Math.min(n, kind === "catch" ? 6 : n);
@@ -106,18 +106,57 @@ class SceneVfxMethods {
     }
     if (this.bits.length > 150) this.bits.splice(0, this.bits.length - 150);
   }
-  /* 数值飘字：白描边 + 加粗斜体，撞击扣分与加分都直接在视线焦点弹出 */
+  // 门环从消失点扩展到画面外，角色和 HUD 始终在光效前方。
+  finishGate(seconds) {
+    const { c, w, h, horizon } = this;
+    const u = clamp(seconds / 1.1);
+    const scale = Math.min(h, w);
+    c.save();
+    c.translate(w * 0.5, horizon + h * 0.12 * u);
+    c.lineCap = "butt";
+    c.globalCompositeOperation = "lighter";
+    light(c, 0, 0, w * 0.58, h * 0.4, "#ffc451", 0.25 + 0.17 * (1 - u));
+    light(c, 0, 0, w * 0.39, h * 0.036, "#fff7c9", 0.78);
+    for (let i = 0; i < 3; i++) {
+      const k = clamp(u * 1.4 - i * 0.17);
+      if (k <= 0 || k >= 1) continue;
+      const radius = scale * (0.08 + 1.18 * k * k);
+      c.globalAlpha = 0.76 * clamp(3 * k) * clamp(3 - 3 * k);
+      c.strokeStyle = i === 1 ? "#8dfff1" : "#ffde83";
+      c.lineWidth = Math.max(1.5, radius * 0.009);
+      c.beginPath();
+      c.arc(0, 0, radius, 0, tau);
+      c.stroke();
+      c.setLineDash([radius * 0.046, radius * 0.058]);
+      c.lineWidth = radius * 0.019;
+      c.beginPath();
+      c.arc(0, 0, radius * 1.06, 0, tau);
+      c.stroke();
+      c.setLineDash([]);
+    }
+    c.restore();
+  }
+  /* 飘字置于角色侧方，正前方保留给障碍物。 */
   float(text, col, scale = 1) {
     if (!this.r) return;
     const lift = this.riderSize || this.unit * 2.8;
+    const dir = this.rx > this.w * 0.56 ? -1 : 1;
+    const offset = Math.min(lift * 0.9, this.w * 0.31);
+    const baseY = this.ry - lift * 0.48;
+    const x = clamp(this.rx + dir * offset, this.w * 0.2, this.w * 0.8);
+    for (const f of this.floats) {
+      if (Math.abs(f.x - x) < lift && f.life < 0.65)
+        f.y -= Math.max(24, lift * 0.16);
+    }
     this.floats.push({
       text,
       col,
       scale,
-      x: this.rx,
-      y: this.ry - lift * 1.04,
+      x,
+      dir,
+      y: baseY,
       life: 0,
-      duration: 1.05,
+      duration: 0.78,
     });
     if (this.floats.length > 4) this.floats.shift();
   }
@@ -164,7 +203,7 @@ class SceneVfxMethods {
       c.save();
       c.globalCompositeOperation = "lighter";
       c.globalAlpha = rush * 0.55;
-      for (let j = 0; j < 28; j++) {
+      for (let j = 0; j < (r.alt > 0.1 ? 55 : 28); j++) {
         let a = j * 2.4,
           f = (t * 1.68 + j * 0.439) % 1;
         let lx = Math.sin(a) * w * 0.5,
@@ -271,11 +310,9 @@ class SceneVfxMethods {
       }
       c.restore();
     }
-    this.bits = this.reduce
-      ? []
-      : this.bits.filter((b) => b.life < b.duration);
+    this.bits = this.reduce ? [] : this.bits.filter((b) => b.life < b.duration);
     if (this.floats.length) {
-      const base = Math.max(22, this.unit * 0.26);
+      const base = clamp(this.unit * 0.28, Math.min(this.w * 0.041, 18), 30);
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.lineJoin = "round";
@@ -283,21 +320,26 @@ class SceneVfxMethods {
       for (const f of this.floats) {
         f.life += dt;
         const u = clamp(f.life / f.duration),
-          al = 1 - u;
+          al = clamp((1 - u) * 2.5);
         /* 前 0.12s 轻微放大回弹，强化“砸出来”的冲击感 */
-        const pop = 1 + Math.max(0, 0.12 - f.life) * 1.6;
+        const pop = this.reduce ? 1 : 1 + Math.max(0, 0.12 - f.life) * 1.6;
         const size = base * (f.scale || 1) * pop;
         c.font = "900 italic " + size.toFixed(1) + "px " + MONO;
         c.globalAlpha = al;
-        c.shadowColor = "#000";
-        c.shadowBlur = 10 * al;
-        c.lineWidth = Math.max(3, size * 0.18);
-        c.strokeStyle = "#ffffff";
-        c.strokeText(f.text, f.x, f.y - u * this.unit * 0.62);
-        c.shadowBlur = 18 * al;
-        c.shadowColor = f.col;
+        const y = f.y - (this.reduce ? 0 : u * this.unit * 0.62);
+        c.lineWidth = Math.max(2, size * 0.21);
+        c.strokeStyle = "#041021ed";
+        const offset = Math.min(this.riderSize * 0.77, w * 0.305);
+        const x = clamp(
+          f.dir > 0
+            ? Math.max(f.x, this.rx + offset)
+            : Math.min(f.x, this.rx - offset),
+          w * 0.2,
+          w * 0.8,
+        );
+        c.strokeText(f.text, x, y, w * 0.39);
         c.fillStyle = f.col;
-        c.fillText(f.text, f.x, f.y - u * this.unit * 0.62);
+        c.fillText(f.text, x, y, w * 0.39);
       }
       c.shadowBlur = 0;
       c.globalAlpha = 1;
@@ -309,7 +351,11 @@ class SceneVfxMethods {
     if (!this.reduce && this.rain.length) {
       const slant = -this.bank * 0.45 - 0.14;
       const spdScale = 1 + clamp((r.speed - 16) / 22) * 1.15;
-      const rCols = [this.glow || "#2ef5d0", this.accent || "#00a8ff", "#d9fbff"];
+      const rCols = [
+        this.glow || "#2ef5d0",
+        this.accent || "#00a8ff",
+        "#d9fbff",
+      ];
       c.save();
       c.globalCompositeOperation = "lighter";
       c.lineWidth = 1.15;
@@ -326,7 +372,9 @@ class SceneVfxMethods {
         } else if (drop.x > w + 30) {
           drop.x = -20;
         }
-        c.globalAlpha = 0.09 + 0.08 * drop.spd;
+        c.globalAlpha =
+          (0.08 + 0.08 * drop.spd) *
+          (Math.abs(drop.x - w * 0.5) < w * 0.23 ? 0.26 : 1);
         c.strokeStyle = rCols[drop.cIdx];
         c.beginPath();
         c.moveTo(drop.x, drop.y);
@@ -352,7 +400,7 @@ class SceneVfxMethods {
       c.fillRect(0, sy - bandH, w, bandH * 1.4);
       c.restore();
     }
-    if (r.bump > 0.29) {
+    if (!this.reduce && r.bump > 0.29) {
       c.fillStyle = "rgba(255,42,109," + (r.bump - 0.29) * 1.35 + ")";
       c.fillRect(0, 0, w, h);
     }

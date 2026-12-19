@@ -230,7 +230,7 @@
           </button>
           <div class="twins">
             <button id="checkin" class="soft" title="每日签到领 T币">
-              <img src="./assets/art/token.webp" alt="" />签到<span
+              <img src="./assets/art/t-coin.svg" alt="" />签到<span
                 id="checkinDot"
                 class="dot"
                 hidden
@@ -262,16 +262,7 @@
                 <path d="m15 18-6-6 6-6" />
               </svg>
             </button>
-            <div class="evoField" aria-hidden="true">
-              <div class="evoGrid"></div>
-              <div class="evoHalo"></div>
-              <div class="evoOrbit"></div>
-              <div class="evoOrbit inner"></div>
-              <div class="evoBeams">
-                <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-              </div>
-            </div>
-            <div class="heroBeam" aria-hidden="true"></div>
+            <div class="bayDial" aria-hidden="true"></div>
             <div class="heroPedestal" aria-hidden="true"></div>
             <div id="heroFigureWrap" class="heroFigureWrap">
               <img
@@ -301,7 +292,8 @@
               </svg>
             </button>
           </div>
-          <div class="stageSpec">
+          <div id="heroRoster" role="group" aria-label="选择伙伴"></div>
+          <div class="stageSpec" aria-live="polite">
             <div class="specTop">
               <b id="heroName">TRAE宝免费版</b>
               <span id="heroTag" class="specTag">FREE</span>
@@ -319,14 +311,13 @@
       <section id="hud" hidden>
         <div class="cluster stats">
           <div class="pill coins" id="tokenPill" title="当前剩余 T币">
-            <img src="" alt="T币" /><strong id="count">50</strong>
+            <img src="" alt="" /><strong id="count">50</strong><span>T币</span>
           </div>
         </div>
         <div class="centerStat">
           <div id="distance"><span>0</span> <small>/ 1000 m</small></div>
-          <div id="meter">
-            <i></i><svg><use href="#wing" /></svg>
-          </div>
+          <div id="meter"><i></i></div>
+          <div id="stage"><b></b> <span></span></div>
         </div>
         <div class="cluster actions">
           <button class="circle" id="pauseBtn" aria-label="暂停">
@@ -346,7 +337,18 @@
         <div id="revive" hidden aria-live="assertive">
           <b>复活成功</b><span>已花 50 T币 · 补给 50 T币</span>
         </div>
-        <div id="combo"></div>
+        <div id="energy">
+          <div id="combo"></div>
+          <div id="chargeBar"><i></i></div>
+          <div class="chargeText"><b>超频</b><span id="chargeValue"></span></div>
+        </div>
+        <div id="pursuit" aria-label="P0 追击距离">
+          <svg viewBox="-21 -16 42 32" aria-hidden="true">
+            <path fill="currentColor" d="M1-4 9-12 17-4 19 5 11-6 5 0ZM3 2 12 0 16 12 10 5 3 7ZM-1-4-9-12-17-4-19 5-11-6-5 0ZM-3 2-12 0-16 12-10 5-3 7ZM0-9 7-2 5 7 0 11-5 7-7-2Z"/>
+          </svg>
+          P0 <strong id="pursuitGap"></strong>
+        </div>
+        <div id="finishLight" hidden role="status"><b>发布成功</b><span>DEPLOY COMPLETE</span></div>
         <div id="cue" hidden></div>
         <div id="turnPrompt" hidden aria-live="polite">
           <div class="turnArrow">
