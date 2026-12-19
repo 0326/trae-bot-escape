@@ -45,3 +45,18 @@ writeFileSync(
   `// 由 scripts/gen-assets.mjs 生成，请勿手改。\nexport const ASSET_FILES: Record<string, { type: string; base64: string }> = {\n${body}\n};\n`,
 );
 console.log(`[assets] ${files.length} files embedded into ${OUTPUT}`);
+
+/* 把 web/styles/*.css 按文件名顺序打包为 web/styles/bundle.js，兼容单文件 HTML 与端内卡片构建 */
+const STYLE_DIR = 'web/styles';
+const STYLE_OUT = 'web/styles/bundle.js';
+const cssFiles = readdirSync(STYLE_DIR)
+  .filter(name => name.endsWith('.css'))
+  .sort();
+const cssText = cssFiles
+  .map(name => `/* === ${name} === */\n` + readFileSync(join(STYLE_DIR, name), 'utf8'))
+  .join('\n');
+writeFileSync(
+  STYLE_OUT,
+  `// 由 scripts/gen-assets.mjs 生成，请勿手改（编辑 web/styles/*.css 后运行 npm run assets）。\nconst CSS_TEXT = ${JSON.stringify(cssText)};\nexport function injectStyles() {\n  if (typeof document === 'undefined' || document.getElementById('trae-styles')) return;\n  const el = document.createElement('style');\n  el.id = 'trae-styles';\n  el.textContent = CSS_TEXT;\n  document.head.appendChild(el);\n}\n`,
+);
+console.log(`[styles] ${cssFiles.length} css files bundled into ${STYLE_OUT}`);

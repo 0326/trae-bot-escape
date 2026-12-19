@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" /></a>
-  <img alt="Node.js >= 20" src="https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg" />
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg" />
   <img alt="TRAE App Kit 0.1.0" src="https://img.shields.io/badge/TRAE%20App%20Kit-0.1.0-00f0ff.svg" />
 </p>
 
@@ -142,7 +142,8 @@ defineApp 工具层（server/main.ts）
 - **一份规则，两端执行**：`shared/config.ts` 是玩法数值的唯一来源，客户端表现与服务端校验共用，避免两边漂移。
 - **身份只信任请求上下文**：账号来自 `getTraeContext().user`，不接受前端传入的 uid；网页版未登录时工具返回 `401 login_required`。
 - **网页版复用工具层**：`POST /api/tool/:name` 直接调用同一批 `toolMap`，身份仍由服务端会话决定。
-- **静态资源自交付**：`scripts/gen-assets.mjs` 把 `web/assets` 内嵌进 `server/asset-files.ts`，托管函数通过 `/assets/*` 返回并支持 Range；新增图片后必须重新生成。
+- **前端按域拆分**：游戏逻辑拆到 `web/game/`（场景、角色、大厅、音效、特效），样式拆到 `web/styles/*.css`；`gen-assets` 生成样式包后由 `web/main.ts` 注入。
+- **静态资源自交付**：`scripts/gen-assets.mjs` 把 `web/assets` 内嵌进 `server/asset-files.ts`，托管函数通过 `/assets/*` 返回并支持 Range；新增图片或修改样式后都要重新生成。
 
 ### 目录结构
 
@@ -159,15 +160,17 @@ defineApp 工具层（server/main.ts）
 │   ├── config.ts        # 玩法数值、经济、角色、校验上限
 │   └── schema.ts        # zod schema、初始状态与工具出入参
 ├── web/
-│   ├── game.js          # Canvas 跑酷本体（渲染、物理、音效、UI）
+│   ├── game.js          # 游戏启动、状态机与 UI 编排
+│   ├── game/            # 跑酷子模块：场景、角色、大厅、音效、特效、常量
 │   ├── intro.js         # 漫画开场与「接受召唤」
 │   ├── cards.ts         # 对话内联卡片渲染
 │   ├── main.ts          # mountApp、宿主/网页桥接与登录探测
-│   ├── index.html       # 页面骨架与样式
+│   ├── index.html       # 页面骨架
+│   ├── styles/          # 按域拆分的 CSS；bundle.js 由脚本生成
 │   └── assets/          # 图片、字体、音频（构建时内嵌）
 ├── scripts/
 │   ├── build.mjs        # 统一构建入口
-│   └── gen-assets.mjs   # 资源内嵌
+│   └── gen-assets.mjs   # 资源表与样式包生成
 ├── skills/              # 给 Agent 的业务路由与话术约束
 ├── package/             # MCP / 能力包声明（其余文件为生成物）
 ├── trae-app.json        # 本地应用资料
@@ -338,7 +341,7 @@ npm run build      # 完整构建
 1. Fork 仓库并从 `main` 拉出功能分支。
 2. 保持改动聚焦，提交前运行 `npm run check`。
 3. 玩法数值只改 `shared/config.ts`；角色属性同时更新 `web/assets.js` 与 `CHARACTER_STATS`。
-4. 新增图片放到 `web/assets/` 后运行 `npm run assets`，不要手改 `server/asset-files.ts`。
+4. 新增图片放到 `web/assets/`、样式改 `web/styles/*.css` 后运行 `npm run assets`；不要手改 `server/asset-files.ts` 与 `web/styles/bundle.js`（都是生成物）。
 5. 工具名、`ui://` 资源标识、Global 元数据与 `trae-app.structure.json` v1 字段属于稳定契约，改动需说明兼容性。
 6. 若调整工具行为或话术，请同步更新 `skills/trae-bot-escape/SKILL.md`。
 

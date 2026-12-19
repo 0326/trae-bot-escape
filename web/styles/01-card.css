@@ -1,0 +1,303 @@
+      /* 启动模式判定前隐藏完整游戏，避免对话卡片里闪过游戏大厅 */
+      html[data-boot='pending'] #game,
+      html[data-boot='card'] #game {
+        display: none !important;
+      }
+      html[data-boot='card'],
+      html[data-boot='card'] body {
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+        background: transparent;
+      }
+      #traeCardRoot:empty {
+        display: none;
+      }
+      #traeCardRoot {
+        width: 100%;
+        padding: 10px 12px 12px;
+        color: var(--ink);
+        font-family: var(--sans);
+        user-select: text;
+        -webkit-user-select: text;
+        touch-action: pan-y;
+      }
+      .tc-card {
+        position: relative;
+        width: 100%;
+        max-width: 430px;
+        margin: 0 auto;
+        padding: 15px;
+        overflow: hidden;
+        border: 1px solid rgba(0, 240, 255, 0.3);
+        background:
+          linear-gradient(145deg, rgba(13, 27, 43, 0.97), rgba(4, 8, 16, 0.94)),
+          var(--panel);
+        box-shadow:
+          0 14px 38px rgba(0, 0, 0, 0.42),
+          inset 0 0 28px rgba(0, 240, 255, 0.05);
+        clip-path: polygon(
+          16px 0,
+          100% 0,
+          100% calc(100% - 16px),
+          calc(100% - 16px) 100%,
+          0 100%,
+          0 16px
+        );
+      }
+      .tc-card.is-busy {
+        cursor: wait;
+      }
+      .tc-head {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .tc-kicker {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--cyan);
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+      .tc-title {
+        margin: 0;
+        color: var(--ink);
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1.25;
+      }
+      .tc-title.is-good {
+        color: var(--mint);
+        text-shadow: 0 0 18px rgba(56, 249, 215, 0.28);
+      }
+      .tc-title.is-warn {
+        color: var(--gold);
+      }
+      .tc-sub {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .tc-badge {
+        flex: 0 0 auto;
+        padding: 5px 8px;
+        border: 1px solid rgba(255, 209, 64, 0.42);
+        color: var(--gold);
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        background: rgba(255, 209, 64, 0.08);
+        clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+      }
+      .tc-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+        margin: 11px 0;
+      }
+      .tc-stat {
+        min-width: 0;
+        padding: 9px 8px;
+        border: 1px solid rgba(126, 166, 184, 0.2);
+        background: rgba(0, 240, 255, 0.045);
+        clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+      }
+      .tc-stat b {
+        display: block;
+        overflow: hidden;
+        color: var(--mint);
+        font-family: var(--mono);
+        font-size: 16px;
+        line-height: 1.2;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-stat span {
+        display: block;
+        margin-top: 4px;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-list {
+        display: grid;
+        gap: 6px;
+        margin: 10px 0 0;
+      }
+      .tc-row {
+        display: grid;
+        grid-template-columns: 26px 30px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        padding: 7px 8px;
+        border: 1px solid rgba(126, 166, 184, 0.16);
+        background: rgba(7, 14, 24, 0.72);
+      }
+      .tc-row.is-me {
+        border-color: rgba(56, 249, 215, 0.5);
+        background: rgba(56, 249, 215, 0.09);
+      }
+      .tc-rank {
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 800;
+        text-align: center;
+      }
+      .tc-row:nth-child(1) .tc-rank { color: var(--gold); }
+      .tc-row:nth-child(2) .tc-rank { color: #d8e7ef; }
+      .tc-row:nth-child(3) .tc-rank { color: #e89b68; }
+      .tc-avatar {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        overflow: hidden;
+        border: 1px solid rgba(0, 240, 255, 0.35);
+        border-radius: 50%;
+        background: rgba(0, 240, 255, 0.12);
+      }
+      .tc-avatar img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .tc-avatar-fallback {
+        display: grid;
+        width: 100%;
+        height: 100%;
+        place-items: center;
+        color: var(--cyan);
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .tc-person {
+        min-width: 0;
+      }
+      .tc-name {
+        overflow: hidden;
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.3;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-meta {
+        margin-top: 2px;
+        overflow: hidden;
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 10px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-score {
+        color: var(--cyan);
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 800;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .tc-score small {
+        display: block;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 9px;
+        font-weight: 500;
+      }
+      .tc-empty {
+        padding: 16px 10px;
+        border: 1px dashed rgba(126, 166, 184, 0.3);
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.6;
+        text-align: center;
+      }
+      .tc-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 13px;
+      }
+      .tc-btn {
+        flex: 1 1 auto;
+        min-width: 96px;
+        min-height: 36px;
+        padding: 8px 12px;
+        border: 1px solid rgba(0, 240, 255, 0.46);
+        border-radius: 0;
+        color: var(--ink);
+        background: rgba(0, 240, 255, 0.1);
+        font-family: var(--sans);
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+        transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+      }
+      .tc-btn:hover:not(:disabled) {
+        border-color: var(--cyan);
+        background: rgba(0, 240, 255, 0.2);
+      }
+      .tc-btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+      .tc-btn.primary {
+        border-color: rgba(56, 249, 215, 0.72);
+        background: linear-gradient(135deg, rgba(0, 240, 255, 0.3), rgba(56, 249, 215, 0.18));
+      }
+      .tc-btn.ghost {
+        border-color: rgba(126, 166, 184, 0.3);
+        background: rgba(126, 166, 184, 0.08);
+      }
+      .tc-btn:disabled {
+        cursor: wait;
+        opacity: 0.58;
+      }
+      .tc-btn:focus-visible {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+      .tc-error {
+        margin-top: 10px;
+        padding: 9px 10px;
+        border: 1px solid rgba(255, 42, 109, 0.42);
+        color: #ffb3c8;
+        background: rgba(255, 42, 109, 0.09);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .tc-waiting {
+        display: grid;
+        gap: 10px;
+      }
+      .tc-skeleton {
+        height: 12px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, rgba(126, 166, 184, 0.12), rgba(0, 240, 255, 0.24), rgba(126, 166, 184, 0.12));
+        background-size: 220% 100%;
+        animation: tc-shimmer 1.25s linear infinite;
+      }
+      .tc-skeleton.w70 { width: 70%; }
+      .tc-skeleton.w45 { width: 45%; }
+      .tc-skeleton.w90 { width: 90%; }
+      @keyframes tc-shimmer {
+        from { background-position: 100% 0; }
+        to { background-position: -120% 0; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .tc-skeleton { animation: none; }
+        .tc-btn { transition: none; }
+      }

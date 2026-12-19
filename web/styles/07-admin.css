@@ -1,0 +1,167 @@
+      /* ===== 管理后台入口（仅管理员账号可见） ===== */
+      #admin[hidden] {
+        display: none;
+      }
+      .adminEntry {
+        color: var(--yellow);
+        box-shadow: inset 0 0 0 1.5px rgba(252, 238, 10, 0.55);
+        filter: drop-shadow(0 0 12px rgba(252, 238, 10, 0.35));
+      }
+
+      /* ===== 克劳德封禁提示 ===== */
+      dialog.ban h2 {
+        color: #ffd166;
+        text-shadow:
+          2px 0 0 rgba(255, 42, 109, 0.45),
+          -2px 0 0 rgba(252, 238, 10, 0.35);
+      }
+      .banMsg {
+        width: 100%;
+        margin: 14px 0 8px;
+        padding: 12px 14px;
+        text-align: center;
+        font-size: 15px;
+        font-weight: 900;
+        line-height: 1.5;
+        letter-spacing: 0.02em;
+        color: #ffdf7e;
+        background: rgba(255, 42, 109, 0.12);
+        box-shadow: inset 0 0 0 1.5px rgba(255, 42, 109, 0.5);
+        clip-path: var(--cut-sm);
+      }
+      .banNote {
+        width: 100%;
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: #9fc0cf;
+        text-align: center;
+      }
+      .banState {
+        width: 100%;
+        margin-top: 8px;
+        padding: 8px 10px;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 12px;
+        line-height: 1.5;
+        color: #cfe9f3;
+        background: rgba(0, 240, 255, 0.1);
+        box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.4);
+        clip-path: var(--cut-sm);
+      }
+      .banState[hidden] {
+        display: none;
+      }
+
+      /* ===== 申诉管理后台 ===== */
+      .appealList {
+        width: 100%;
+        max-height: 46vh;
+        overflow-y: auto;
+        margin-top: 6px;
+      }
+      .appealSum {
+        font-family: var(--mono);
+        font-size: 12px;
+        letter-spacing: 0.05em;
+        color: #8fb4c4;
+        margin-bottom: 8px;
+        text-align: center;
+      }
+      .appealSum b {
+        color: var(--yellow);
+        font-size: 14px;
+      }
+      .appealRows {
+        list-style: none;
+        margin: 0 0 10px;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .appealRow {
+        padding: 9px 11px;
+        background: rgba(5, 12, 22, 0.92);
+        box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.26);
+        clip-path: var(--cut-sm);
+      }
+      .apTop {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .apTop b {
+        font-size: 13.5px;
+        font-weight: 900;
+        color: #eafcff;
+      }
+      .apStat {
+        flex: none;
+        padding: 2px 9px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        color: #9be8c5;
+        background: rgba(46, 245, 208, 0.14);
+        box-shadow: inset 0 0 0 1px rgba(46, 245, 208, 0.45);
+      }
+      .apStat.pending {
+        color: #ffd166;
+        background: rgba(252, 238, 10, 0.14);
+        box-shadow: inset 0 0 0 1px rgba(252, 238, 10, 0.45);
+      }
+      .apStat.done {
+        color: #9be8c5;
+        background: rgba(46, 245, 208, 0.14);
+        box-shadow: inset 0 0 0 1px rgba(46, 245, 208, 0.45);
+      }
+      /* 解封操作按钮 */
+      .apUnban {
+        margin-top: 8px;
+        height: 34px;
+        padding: 0 16px;
+        background: linear-gradient(135deg, #fff038 0%, #fcee0a 62%, #e8c800 100%);
+        color: #05080f;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-weight: 900;
+        letter-spacing: 0.05em;
+        clip-path: var(--cut-sm);
+        filter: drop-shadow(0 0 12px rgba(252, 238, 10, 0.35));
+      }
+      .apUnban:hover {
+        background: linear-gradient(135deg, #5efce8 0%, #00f0ff 68%, #00b8e6 100%);
+        transform: translateY(-1px);
+      }
+      .apUnban:disabled {
+        opacity: 0.6;
+        cursor: default;
+        transform: none;
+      }
+      .apMeta {
+        margin-top: 3px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.02em;
+        color: #6f93a3;
+        word-break: break-all;
+      }
+      .apReason {
+        margin: 6px 0 0;
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: #b9d6e2;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *:before,
+        *:after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }

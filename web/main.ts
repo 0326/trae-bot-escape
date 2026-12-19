@@ -26,9 +26,12 @@ import {
   type AdminView,
   type ResolveAppealResult,
 } from '../shared/schema.js';
+import { injectStyles } from './styles/bundle.js';
 // 游戏本体为纯 JavaScript 单页实现；仅在完整面板/Web 入口启动，对话卡片不启动 Canvas 游戏
 import { bootGame } from './game.js';
 import { createCardController, type CardController } from './cards.js';
+
+injectStyles();
 
 let cardController: CardController | null = null;
 

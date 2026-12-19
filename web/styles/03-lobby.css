@@ -1,0 +1,756 @@
+      /* 签到红点：今天还没签到时提示 */
+      .soft .dot {
+        position: absolute;
+        top: 7px;
+        right: 7px;
+        width: 8px;
+        height: 8px;
+        background: var(--red);
+        box-shadow: 0 0 8px var(--red);
+        animation: pulseDot 1.4s infinite;
+      }
+      .soft .dot[hidden] {
+        display: none;
+      }
+
+      /* ===== 签到日历 ===== */
+      .calGrid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        width: 100%;
+        margin: 12px 0 10px;
+        padding: 0;
+        list-style: none;
+      }
+      .calDay {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        padding: 8px 2px;
+        background: rgba(5, 12, 22, 0.9);
+        box-shadow: inset 0 0 0 1px rgba(126, 166, 184, 0.28);
+        clip-path: var(--cut-sm);
+      }
+      .calDay .d {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.04em;
+        color: #8fa9b8;
+      }
+      .calDay b {
+        font-size: 11px;
+        font-weight: 800;
+        color: #647c88;
+      }
+      .calDay.done {
+        background: rgba(252, 238, 10, 0.14);
+        box-shadow: inset 0 0 0 1px rgba(252, 238, 10, 0.55);
+      }
+      .calDay.done b {
+        color: var(--yellow);
+      }
+      .calDay.today {
+        box-shadow: inset 0 0 0 1.5px var(--cyan);
+      }
+      .calDay.today b {
+        color: var(--cyan);
+      }
+      .calInfo {
+        width: 100%;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: #b2d0dc;
+        margin-bottom: 4px;
+      }
+      .calInfo b {
+        color: var(--yellow);
+      }
+      /* 日历容器：承载「+50 TOKEN」浮层 */
+      .calWrap {
+        position: relative;
+        width: 100%;
+      }
+      .calGain {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        margin-bottom: 7px;
+        padding: 5px 0;
+        background: linear-gradient(
+          135deg,
+          #fff038 0%,
+          #fcee0a 62%,
+          #e8c800 100%
+        );
+        color: #05080f;
+        font-family: var(--mono);
+        font-size: 15px;
+        font-weight: 900;
+        letter-spacing: 0.09em;
+        clip-path: var(--cut-sm);
+        filter: drop-shadow(0 0 18px rgba(252, 238, 10, 0.5));
+        pointer-events: none;
+      }
+      .calGain[hidden] {
+        display: none;
+      }
+      .calGain.pop {
+        animation: gainPop 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+      @keyframes gainPop {
+        0% {
+          opacity: 0;
+          transform: translateY(8px) scale(0.86);
+        }
+        14% {
+          opacity: 1;
+          transform: translateY(0) scale(1.04);
+        }
+        26% {
+          transform: translateY(0) scale(1);
+        }
+        80% {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+        100% {
+          opacity: 0;
+          transform: translateY(-6px) scale(0.98);
+        }
+      }
+      .calBal {
+        width: 100%;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.06em;
+        color: #7fa6b8;
+        margin-bottom: 8px;
+      }
+      .calBal b {
+        color: var(--cyan);
+        font-size: 13.5px;
+      }
+      /* 结算面板的入账回执 */
+      .endGain {
+        width: 100%;
+        margin: 2px 0 8px;
+        padding: 8px 10px;
+        text-align: center;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        color: #fff45c;
+        background: rgba(252, 238, 10, 0.16);
+        box-shadow: inset 0 0 0 1.5px rgba(252, 238, 10, 0.55);
+        clip-path: var(--cut-sm);
+      }
+      .endGain[hidden] {
+        display: none;
+      }
+      /* 结算失败时的「重试结算」按钮 */
+      .endGain .scoreRetry {
+        min-width: 0;
+        height: 26px;
+        padding: 0 10px;
+        margin-left: 2px;
+        font-size: 11.5px;
+        vertical-align: middle;
+      }
+
+      /* ===== 大厅右侧数码进化全息展台（无外框 · 强背景隔离） ===== */
+      .heroStage {
+        --hero: #2ef5d0;
+        position: absolute;
+        right: clamp(20px, 5.2vw, 84px);
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 3;
+        width: clamp(360px, 43vw, 580px);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        background: none;
+        border: none;
+        box-shadow: none;
+        padding: 0;
+      }
+      /* 柔和羽化的背景隔离幕：blur + 深色进化能量场，彻底压住后方大图机器人但不产生矩形框感 */
+      .heroStage:before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 44%;
+        transform: translate(-50%, -50%);
+        width: 118%;
+        height: 112%;
+        border-radius: 50%;
+        pointer-events: none;
+        backdrop-filter: blur(10px) saturate(1.15);
+        -webkit-backdrop-filter: blur(10px) saturate(1.15);
+        -webkit-mask-image: radial-gradient(
+          ellipse at center,
+          #000 32%,
+          rgba(0, 0, 0, 0.72) 56%,
+          transparent 76%
+        );
+        mask-image: radial-gradient(
+          ellipse at center,
+          #000 32%,
+          rgba(0, 0, 0, 0.72) 56%,
+          transparent 76%
+        );
+        background: radial-gradient(
+          ellipse at 50% 48%,
+          color-mix(in srgb, var(--hero) 30%, rgba(10, 26, 48, 0.88)) 0%,
+          rgba(6, 16, 32, 0.82) 38%,
+          rgba(4, 9, 20, 0.45) 62%,
+          transparent 78%
+        );
+        transition: background 0.3s ease;
+      }
+
+      .heroBay {
+        position: relative;
+        width: 100%;
+        height: clamp(300px, 49vh, 440px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: grab;
+        touch-action: pan-y;
+      }
+      .heroBay.dragging {
+        cursor: grabbing;
+      }
+
+      /* 进化能量场容器：承载数字网格、旋转光环、上升光柱与数据流 */
+      .evoField {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 96%;
+        height: 104%;
+        pointer-events: none;
+        z-index: 1;
+        overflow: hidden;
+        -webkit-mask-image: radial-gradient(
+          ellipse at 50% 52%,
+          #000 40%,
+          rgba(0, 0, 0, 0.55) 66%,
+          transparent 84%
+        );
+        mask-image: radial-gradient(
+          ellipse at 50% 52%,
+          #000 40%,
+          rgba(0, 0, 0, 0.55) 66%,
+          transparent 84%
+        );
+      }
+      /* 背后电路/数字方格纹理 */
+      .evoGrid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(
+            color-mix(in srgb, var(--hero) 22%, transparent) 1px,
+            transparent 1px
+          ),
+          linear-gradient(
+            90deg,
+            color-mix(in srgb, var(--hero) 22%, transparent) 1px,
+            transparent 1px
+          );
+        background-size: 32px 32px;
+        opacity: 0.42;
+        animation: evoGridDrift 8s linear infinite;
+      }
+      @keyframes evoGridDrift {
+        from {
+          background-position: 0 0;
+        }
+        to {
+          background-position: 0 -64px;
+        }
+      }
+      /* 中心爆发辉光球（进化背光） */
+      .evoHalo {
+        position: absolute;
+        left: 50%;
+        top: 47%;
+        transform: translate(-50%, -50%);
+        width: clamp(230px, 31vmin, 340px);
+        height: clamp(230px, 31vmin, 340px);
+        border-radius: 50%;
+        background: radial-gradient(
+          circle,
+          color-mix(in srgb, #ffffff 62%, var(--hero)) 0%,
+          color-mix(in srgb, var(--hero) 48%, transparent) 28%,
+          color-mix(in srgb, var(--hero) 16%, transparent) 58%,
+          transparent 76%
+        );
+        filter: blur(8px);
+        opacity: 0.78;
+        animation: evoPulse 3.2s ease-in-out infinite;
+      }
+      @keyframes evoPulse {
+        0%,
+        100% {
+          transform: translate(-50%, -50%) scale(0.95);
+          opacity: 0.68;
+        }
+        50% {
+          transform: translate(-50%, -50%) scale(1.06);
+          opacity: 0.92;
+        }
+      }
+      /* 背后双层旋转数字魔法阵光环 */
+      .evoOrbit {
+        position: absolute;
+        left: 50%;
+        top: 46%;
+        width: clamp(250px, 34vmin, 360px);
+        height: clamp(250px, 34vmin, 360px);
+        border-radius: 50%;
+        border: 1.5px dashed color-mix(in srgb, var(--hero) 70%, #fff);
+        box-shadow:
+          0 0 22px color-mix(in srgb, var(--hero) 35%, transparent),
+          inset 0 0 22px color-mix(in srgb, var(--hero) 22%, transparent);
+        opacity: 0.52;
+        transform: translate(-50%, -50%) rotate(0deg);
+        animation: evoSpin 18s linear infinite;
+      }
+      .evoOrbit.inner {
+        width: clamp(190px, 26vmin, 276px);
+        height: clamp(190px, 26vmin, 276px);
+        border-style: solid;
+        border-color: color-mix(in srgb, #fff 60%, var(--hero)) transparent
+          color-mix(in srgb, var(--hero) 78%, #fff) transparent;
+        border-width: 2px;
+        opacity: 0.65;
+        animation: evoSpinRev 11s linear infinite;
+      }
+      @keyframes evoSpin {
+        to {
+          transform: translate(-50%, -50%) rotate(360deg);
+        }
+      }
+      @keyframes evoSpinRev {
+        to {
+          transform: translate(-50%, -50%) rotate(-360deg);
+        }
+      }
+      /* 垂直上升的进化光柱（类似数码宝贝进化） */
+      .evoBeams {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .evoBeams i {
+        position: absolute;
+        bottom: 6%;
+        width: 2.5px;
+        border-radius: 99px;
+        background: linear-gradient(
+          180deg,
+          transparent 0%,
+          #ffffff 45%,
+          var(--hero) 85%,
+          transparent 100%
+        );
+        box-shadow:
+          0 0 10px var(--hero),
+          0 0 18px color-mix(in srgb, #fff 50%, var(--hero));
+        opacity: 0;
+        animation: evoStreak 2.6s ease-in infinite;
+      }
+      .evoBeams i:nth-child(1) {
+        left: 22%;
+        height: 42%;
+        animation-delay: 0.1s;
+        animation-duration: 2.3s;
+      }
+      .evoBeams i:nth-child(2) {
+        left: 31%;
+        height: 58%;
+        width: 3px;
+        animation-delay: 0.9s;
+        animation-duration: 2.8s;
+      }
+      .evoBeams i:nth-child(3) {
+        left: 40%;
+        height: 48%;
+        animation-delay: 1.5s;
+        animation-duration: 2.1s;
+      }
+      .evoBeams i:nth-child(4) {
+        left: 50%;
+        height: 66%;
+        width: 3.5px;
+        animation-delay: 0.4s;
+        animation-duration: 2.7s;
+      }
+      .evoBeams i:nth-child(5) {
+        left: 60%;
+        height: 52%;
+        animation-delay: 1.8s;
+        animation-duration: 2.4s;
+      }
+      .evoBeams i:nth-child(6) {
+        left: 69%;
+        height: 62%;
+        width: 3px;
+        animation-delay: 0.7s;
+        animation-duration: 2.9s;
+      }
+      .evoBeams i:nth-child(7) {
+        left: 78%;
+        height: 40%;
+        animation-delay: 1.2s;
+        animation-duration: 2.2s;
+      }
+      @keyframes evoStreak {
+        0% {
+          transform: translateY(30%) scaleY(0.5);
+          opacity: 0;
+        }
+        28% {
+          opacity: 0.85;
+        }
+        75% {
+          opacity: 0.55;
+        }
+        100% {
+          transform: translateY(-95%) scaleY(1.15);
+          opacity: 0;
+        }
+      }
+      /* 向上喷射的柔和主光柱 */
+      .heroBeam {
+        position: absolute;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 72%;
+        height: 92%;
+        pointer-events: none;
+        z-index: 1;
+        background: linear-gradient(
+          180deg,
+          transparent 0%,
+          color-mix(in srgb, var(--hero) 10%, transparent) 38%,
+          color-mix(in srgb, var(--hero) 30%, transparent) 84%,
+          color-mix(in srgb, #fff 46%, var(--hero)) 100%
+        );
+        -webkit-mask-image: linear-gradient(
+          90deg,
+          transparent 0%,
+          #000 22%,
+          #000 78%,
+          transparent 100%
+        );
+        mask-image: linear-gradient(
+          90deg,
+          transparent 0%,
+          #000 22%,
+          #000 78%,
+          transparent 100%
+        );
+        opacity: 0.56;
+        transition: background 0.3s ease;
+      }
+      /* 底部高亮数码进化光圈底座 */
+      .heroPedestal {
+        position: absolute;
+        bottom: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 76%;
+        height: 54px;
+        pointer-events: none;
+        z-index: 2;
+      }
+      .heroPedestal:before,
+      .heroPedestal:after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+      }
+      .heroPedestal:before {
+        width: 100%;
+        height: 100%;
+        border: 2.5px solid color-mix(in srgb, #fff 55%, var(--hero));
+        background: radial-gradient(
+          ellipse at center,
+          rgba(255, 255, 255, 0.72) 0%,
+          color-mix(in srgb, var(--hero) 64%, transparent) 36%,
+          color-mix(in srgb, var(--hero) 22%, transparent) 66%,
+          transparent 82%
+        );
+        box-shadow:
+          0 0 28px color-mix(in srgb, var(--hero) 82%, transparent),
+          0 0 58px color-mix(in srgb, var(--hero) 45%, transparent),
+          inset 0 0 24px rgba(255, 255, 255, 0.55);
+        transition:
+          border-color 0.25s ease,
+          box-shadow 0.25s ease;
+      }
+      .heroPedestal:after {
+        width: 68%;
+        height: 56%;
+        border: 2px solid #ffffff;
+        box-shadow:
+          0 0 18px #ffffff,
+          0 0 32px var(--hero);
+        opacity: 0.9;
+        animation: evoRingPulse 2.4s ease-in-out infinite;
+      }
+      @keyframes evoRingPulse {
+        0%,
+        100% {
+          transform: translate(-50%, -50%) scale(0.95);
+          opacity: 0.78;
+        }
+        50% {
+          transform: translate(-50%, -50%) scale(1.04);
+          opacity: 1;
+        }
+      }
+      .heroFigureWrap {
+        position: relative;
+        z-index: 3;
+        width: clamp(250px, 36vmin, 380px);
+        height: clamp(250px, 36vmin, 380px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 22px;
+        pointer-events: none;
+      }
+      .heroFigure {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+        filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.85))
+          drop-shadow(0 0 22px color-mix(in srgb, #fff 28%, var(--hero)))
+          drop-shadow(0 0 42px color-mix(in srgb, var(--hero) 52%, transparent));
+        animation: heroFloat 3.4s ease-in-out infinite;
+        will-change: transform, opacity;
+      }
+      @keyframes heroFloat {
+        0%,
+        100% {
+          transform: translateY(0) scale(1);
+        }
+        50% {
+          transform: translateY(-10px) scale(1.018);
+        }
+      }
+      .heroFigureWrap.enter-right {
+        animation: heroSlideInRight 0.3s cubic-bezier(0.16, 0.9, 0.24, 1) both;
+      }
+      .heroFigureWrap.enter-left {
+        animation: heroSlideInLeft 0.3s cubic-bezier(0.16, 0.9, 0.24, 1) both;
+      }
+      @keyframes heroSlideInRight {
+        from {
+          opacity: 0;
+          transform: translateX(48px) scale(0.92);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0) scale(1);
+        }
+      }
+      @keyframes heroSlideInLeft {
+        from {
+          opacity: 0;
+          transform: translateX(-48px) scale(0.92);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0) scale(1);
+        }
+      }
+
+      .stageArrow {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 4;
+        width: 48px;
+        height: 74px;
+        padding: 0;
+        background: rgba(5, 13, 24, 0.56);
+        color: color-mix(in srgb, var(--hero) 92%, #fff);
+        clip-path: var(--cut-sm);
+        box-shadow: inset 0 0 0 1px
+          color-mix(in srgb, var(--hero) 48%, transparent);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+      }
+      .stageArrow.prev {
+        left: 0;
+      }
+      .stageArrow.next {
+        right: 0;
+      }
+      .stageArrow svg {
+        width: 24px;
+        height: 24px;
+      }
+      .stageArrow:hover {
+        background: color-mix(in srgb, var(--hero) 26%, rgba(5, 13, 24, 0.78));
+        color: #ffffff;
+        box-shadow: inset 0 0 0 1.5px var(--hero);
+        filter: drop-shadow(
+          0 0 18px color-mix(in srgb, var(--hero) 70%, transparent)
+        );
+        transform: translateY(-50%) scale(1.06);
+      }
+      .stageArrow:active {
+        transform: translateY(-50%) scale(0.95);
+      }
+
+      .stageSpec {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        max-width: 440px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 6px;
+        padding: 6px 12px 0;
+      }
+      .specTop {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .specTop b {
+        font-size: clamp(20px, 2.7vmin, 26px);
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        color: #f5ffff;
+        text-shadow:
+          0 4px 18px rgba(0, 0, 0, 0.95),
+          0 0 22px color-mix(in srgb, var(--hero) 40%, transparent);
+      }
+      .specTag {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        color: var(--hero);
+        background: color-mix(in srgb, var(--hero) 16%, rgba(4, 10, 18, 0.65));
+        padding: 3px 9px;
+        border: 1px solid color-mix(in srgb, var(--hero) 56%, transparent);
+        clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+        white-space: nowrap;
+      }
+      .specSkill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: var(--yellow);
+        text-shadow:
+          0 2px 12px rgba(0, 0, 0, 0.9),
+          0 0 14px rgba(252, 238, 10, 0.42);
+      }
+      .specSkill svg {
+        width: 14px;
+        height: 14px;
+        flex: none;
+      }
+      .specDesc {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.5;
+        color: #d6ecf4;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+        min-height: 1.5em;
+      }
+      /* 管理员解封后的备注：显示在角色说明下方 */
+      .specUnban {
+        align-self: center;
+        margin: 4px 0 0;
+        padding: 3px 10px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        color: #9be8c5;
+        background: rgba(46, 245, 208, 0.12);
+        box-shadow: inset 0 0 0 1px rgba(46, 245, 208, 0.45);
+        clip-path: var(--cut-sm);
+      }
+      .specUnban[hidden] {
+        display: none;
+      }
+      /* 未解锁角色：金色可点击解锁按钮，角色保持清晰轮廓 */
+      #heroBuy {
+        align-self: center;
+        margin-top: 8px;
+        height: 38px;
+        padding: 0 22px;
+        background: linear-gradient(
+          135deg,
+          #fff038 0%,
+          #fcee0a 62%,
+          #e8c800 100%
+        );
+        color: #05080f;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        clip-path: var(--cut-sm);
+        border-bottom: 2px solid var(--red);
+        filter: drop-shadow(-3px 3px 0 rgba(255, 42, 109, 0.65))
+          drop-shadow(0 0 16px rgba(252, 238, 10, 0.4));
+        cursor: pointer;
+      }
+      #heroBuy:hover {
+        background: linear-gradient(
+          135deg,
+          #5efce8 0%,
+          #00f0ff 68%,
+          #00b8e6 100%
+        );
+        border-bottom-color: var(--yellow);
+        transform: translateY(-1px);
+      }
+      #heroBuy:active {
+        transform: translateY(1px) scale(0.97);
+      }
+      #heroBuy[hidden] {
+        display: none;
+      }
+      .heroStage.locked #heroFigure {
+        filter: saturate(0.75) brightness(0.94)
+          drop-shadow(0 18px 28px rgba(0, 0, 0, 0.85))
+          drop-shadow(0 0 22px color-mix(in srgb, #fff 24%, var(--hero)))
+          drop-shadow(0 0 36px color-mix(in srgb, var(--hero) 46%, transparent));
+      }
+

@@ -1,0 +1,903 @@
+      /* ===== 漫画分镜高燃开场动画（PC 横屏宽银幕 + 移动竖屏条漫双端自适应） ===== */
+      .comicIntro {
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        background: #02050b;
+        overflow: hidden;
+        opacity: 1;
+        transition: opacity 0.28s ease;
+      }
+      .comicIntro.fadeOut {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .comicIntro.shake {
+        animation: icShake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+      }
+      @keyframes icShake {
+        0%, 100% { transform: translate3d(0, 0, 0); }
+        20% { transform: translate3d(-6px, 4px, 0); }
+        45% { transform: translate3d(5px, -4px, 0); }
+        70% { transform: translate3d(-3px, 2px, 0); }
+      }
+      /* PC 宽银幕上下电影黑边 */
+      .comicIntro:before,
+      .comicIntro:after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: clamp(22px, 5.2vh, 52px);
+        background: #020408;
+        z-index: 6;
+        pointer-events: none;
+      }
+      .comicIntro:before {
+        top: 0;
+        border-bottom: 1px solid rgba(0, 240, 255, 0.22);
+      }
+      .comicIntro:after {
+        bottom: 0;
+        border-top: 1px solid rgba(0, 240, 255, 0.22);
+      }
+      .introStage {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+      }
+      .introFlash {
+        position: absolute;
+        inset: 0;
+        z-index: 8;
+        pointer-events: none;
+        opacity: 0;
+        background: #ffffff;
+      }
+      .introFlash.pop {
+        animation: icFlashPop 0.32s ease-out both;
+      }
+      @keyframes icFlashPop {
+        0% { opacity: 0.76; }
+        100% { opacity: 0; }
+      }
+      .introControls {
+        position: absolute;
+        top: max(calc(var(--safe-top) + 10px), 16px);
+        right: max(env(safe-area-inset-right, 0px), 18px);
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .introMute {
+        height: 36px;
+        padding: 0 12px;
+        background: rgba(6, 14, 26, 0.86);
+        color: var(--cyan);
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        clip-path: var(--cut-sm);
+        border-left: 3px solid var(--cyan);
+        box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.45);
+      }
+      .introMute svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+      .introMute:hover {
+        background: rgba(0, 240, 255, 0.2);
+        color: #ffffff;
+        box-shadow: inset 0 0 0 1.5px var(--cyan);
+      }
+      .introMute.muted {
+        color: #ff85a4;
+        border-left-color: var(--red);
+        box-shadow: inset 0 0 0 1px rgba(255, 42, 109, 0.5);
+      }
+      .introMute.muted:hover {
+        background: rgba(255, 42, 109, 0.22);
+        color: #ffffff;
+        box-shadow: inset 0 0 0 1.5px var(--red);
+      }
+      .introSkip {
+        height: 36px;
+        padding: 0 16px;
+        background: rgba(6, 14, 26, 0.86);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 12px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        clip-path: var(--cut-sm);
+        border-left: 3px solid var(--yellow);
+        box-shadow: inset 0 0 0 1px rgba(252, 238, 10, 0.45);
+      }
+      .introSkip:hover {
+        background: var(--yellow);
+        color: #05080f;
+      }
+      .introUnmute {
+        position: absolute;
+        left: 50%;
+        bottom: max(calc(env(safe-area-inset-bottom, 0px) + 18px), 26px);
+        transform: translateX(-50%);
+        z-index: 10;
+        height: 40px;
+        padding: 0 20px;
+        background: linear-gradient(135deg, #fff038 0%, #fcee0a 70%, #e6c600 100%);
+        color: #05080f;
+        font-family: var(--mono);
+        font-size: 13px;
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        clip-path: var(--cut-sm);
+        border-bottom: 2px solid var(--red);
+        filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.72));
+      }
+      /* 第一幕“接受召唤”：心跳缩放引导首屏手势，顺手解锁浏览器音频 */
+      .introAccept {
+        position: absolute;
+        left: 50%;
+        bottom: max(calc(env(safe-area-inset-bottom, 0px) + 58px), 74px);
+        z-index: 12;
+        height: 46px;
+        padding: 0 30px;
+        background: linear-gradient(135deg, #fff038 0%, #fcee0a 62%, #ff9e64 100%);
+        color: #05080f;
+        font-family: var(--mono);
+        font-size: 15px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        clip-path: var(--cut-sm);
+        border-bottom: 3px solid var(--red);
+        filter: drop-shadow(0 0 18px rgba(252, 238, 10, 0.55))
+          drop-shadow(0 10px 22px rgba(0, 0, 0, 0.6));
+        animation: acceptBeat 1.15s ease-in-out infinite;
+        will-change: transform;
+      }
+      .introAccept:hover {
+        filter: drop-shadow(0 0 26px rgba(252, 238, 10, 0.85))
+          drop-shadow(0 10px 22px rgba(0, 0, 0, 0.66));
+      }
+      .introAccept:active {
+        animation: none;
+        transform: translateX(-50%) scale(0.94);
+      }
+      @keyframes acceptBeat {
+        0%,
+        100% {
+          transform: translateX(-50%) scale(1);
+        }
+        14% {
+          transform: translateX(-50%) scale(1.1);
+        }
+        28% {
+          transform: translateX(-50%) scale(1.02);
+        }
+        42% {
+          transform: translateX(-50%) scale(1.07);
+        }
+        58% {
+          transform: translateX(-50%) scale(1);
+        }
+      }
+      .introAccept:before {
+        content: '';
+        position: absolute;
+        inset: -6px;
+        z-index: -1;
+        border: 1.5px solid rgba(252, 238, 10, 0.55);
+        animation: acceptRing 1.15s ease-out infinite;
+      }
+      @keyframes acceptRing {
+        0% {
+          opacity: 0.85;
+          transform: scale(0.96);
+        }
+        70%,
+        100% {
+          opacity: 0;
+          transform: scale(1.16);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .introAccept,
+        .introAccept:before {
+          animation: none;
+        }
+      }
+      .introProgress {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4px;
+        z-index: 11;
+        background: rgba(255, 255, 255, 0.12);
+      }
+      #introBar {
+        display: block;
+        width: 100%;
+        height: 100%;
+        transform-origin: left;
+        transform: scaleX(0);
+        background: linear-gradient(90deg, var(--cyan), var(--yellow), var(--red));
+      }
+
+      .icScene {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      /* 镜头 1：黑屏紧急部署警报 */
+      .icAlert {
+        background:
+          radial-gradient(circle at center, rgba(255, 42, 109, 0.24) 0%, #03060c 68%);
+        text-align: center;
+        padding: 0 24px;
+      }
+      .icScanlines {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.03) 0 1px,
+          transparent 1px 4px
+        );
+      }
+      .icAlertBadge {
+        padding: 6px 16px;
+        background: rgba(255, 42, 109, 0.18);
+        border-left: 3px solid var(--red);
+        border-right: 3px solid var(--red);
+        font-family: var(--mono);
+        font-size: clamp(11px, 1.6vmin, 14px);
+        font-weight: 900;
+        letter-spacing: 0.22em;
+        color: #ff6b98;
+        animation: icTextSlam 0.35s cubic-bezier(0.16, 0.9, 0.24, 1.1) both;
+      }
+      .icAlertTitle {
+        margin-top: 18px;
+        font-size: clamp(32px, 7.2vmin, 72px);
+        font-weight: 900;
+        letter-spacing: 0.1em;
+        color: #fff;
+        text-shadow:
+          4px 0 0 rgba(255, 42, 109, 0.9),
+          -4px 0 0 rgba(0, 240, 255, 0.7),
+          0 0 36px rgba(255, 42, 109, 0.65);
+        animation: icTextSlam 0.42s 0.12s cubic-bezier(0.16, 0.9, 0.24, 1.1) both;
+      }
+      .icAlertSub {
+        margin-top: 14px;
+        font-size: clamp(14px, 2.4vmin, 22px);
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        color: #cdeef5;
+        animation: icTextSlam 0.42s 0.34s ease-out both;
+      }
+      @keyframes icTextSlam {
+        from { opacity: 0; transform: translateY(16px) scale(1.08); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      /* 镜头 2 & 5：美漫全屏关键帧（TRAE 召唤 + P0 BUG 压轴） */
+      .icKey {
+        background: #030710;
+      }
+      .icKeyImg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 45%;
+      }
+      .icKeyImg.zoomIn {
+        animation: icZoomIn 2.7s cubic-bezier(0.16, 0.85, 0.3, 1) forwards;
+      }
+      .icKeyImg.zoomSlow {
+        animation: icZoomSlow 1.65s ease-out forwards;
+      }
+      @keyframes icZoomIn {
+        from { transform: scale(1.18); filter: contrast(1.12) saturate(1.15); }
+        to { transform: scale(1.03); filter: contrast(1.06) saturate(1.1); }
+      }
+      @keyframes icZoomSlow {
+        from { transform: scale(1.02); }
+        to { transform: scale(1.12); }
+      }
+      .icHalftone {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.22;
+        background-image: radial-gradient(rgba(0, 240, 255, 0.45) 1px, transparent 1.2px);
+        background-size: 8px 8px;
+        mix-blend-mode: screen;
+      }
+      .icHalftone.red {
+        background-image: radial-gradient(rgba(255, 42, 109, 0.55) 1px, transparent 1.2px);
+      }
+      .icVignette {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(circle at 50% 44%, transparent 34%, rgba(2, 6, 14, 0.78) 100%),
+          linear-gradient(180deg, rgba(2, 6, 14, 0.35) 0%, transparent 28%, transparent 62%, rgba(2, 6, 14, 0.92) 100%);
+      }
+      .icVignette.red {
+        background:
+          radial-gradient(circle at 50% 44%, transparent 28%, rgba(36, 4, 14, 0.82) 100%),
+          linear-gradient(180deg, rgba(16, 2, 8, 0.45) 0%, transparent 30%, transparent 64%, rgba(6, 2, 8, 0.94) 100%);
+      }
+      .icSummonCopy,
+      .icBossCopy {
+        position: absolute;
+        left: 50%;
+        bottom: clamp(46px, 10vh, 96px);
+        transform: translateX(-50%);
+        z-index: 3;
+        width: min(92vw, 960px);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .icSummonZh {
+        font-size: clamp(14px, 2.2vmin, 20px);
+        font-weight: 800;
+        letter-spacing: 0.26em;
+        color: #b8ffff;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+      }
+      .icSummonEn {
+        font-family: var(--mono);
+        font-size: clamp(24px, 5.4vmin, 56px);
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 0.06em;
+        color: var(--yellow);
+        text-shadow:
+          4px 4px 0 #05080f,
+          -2px 0 0 rgba(0, 240, 255, 0.9),
+          0 0 32px rgba(252, 238, 10, 0.65);
+        animation: icTextSlam 0.36s cubic-bezier(0.14, 0.92, 0.24, 1.08) both;
+      }
+      .icBossTag {
+        padding: 4px 14px;
+        background: rgba(255, 42, 109, 0.24);
+        border: 1px solid var(--red);
+        font-family: var(--mono);
+        font-size: clamp(10px, 1.5vmin, 13px);
+        font-weight: 900;
+        letter-spacing: 0.2em;
+        color: #ff85a4;
+      }
+      .icBossCopy strong {
+        font-size: clamp(22px, 4.6vmin, 44px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #fff;
+        text-shadow:
+          3px 3px 0 #180208,
+          0 0 26px rgba(255, 42, 109, 0.85);
+      }
+
+      /* 镜头 3：1/7 -> 7/7 累积漫画分镜墙（PC 横向 7 竖格 · 移动竖屏 7 横条） */
+      .icStripScene {
+        background: #02050b;
+      }
+      .icStripWall {
+        position: absolute;
+        inset: clamp(22px, 5.2vh, 52px) 0;
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 3px;
+        background: #020408;
+        z-index: 2;
+      }
+      .icSlot {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 14px 6px clamp(16px, 3vh, 28px);
+        opacity: 0;
+        transform: translateY(-108%) scale(1.06);
+        border: 2px solid transparent;
+        transition:
+          opacity 0.22s ease-out,
+          transform 0.34s cubic-bezier(0.14, 0.92, 0.24, 1.04),
+          filter 0.25s ease,
+          border-color 0.25s ease;
+      }
+      .icSlot.revealed {
+        opacity: 0.92;
+        transform: translateY(0) scale(1);
+        border-color: color-mix(in srgb, var(--ic-accent) 68%, #000);
+        filter: saturate(0.95);
+      }
+      .icSlot.revealed.active {
+        opacity: 1;
+        z-index: 3;
+        border-color: var(--ic-glow);
+        filter: saturate(1.16) brightness(1.08);
+        box-shadow:
+          inset 0 0 28px color-mix(in srgb, var(--ic-accent) 55%, transparent),
+          0 0 26px color-mix(in srgb, var(--ic-accent) 72%, transparent);
+      }
+      .icSlotBg {
+        position: absolute;
+        inset: 0;
+        background:
+          radial-gradient(
+            ellipse at 50% 44%,
+            color-mix(in srgb, var(--ic-glow) 42%, transparent) 0%,
+            color-mix(in srgb, var(--ic-accent) 26%, #07101f) 46%,
+            #040812 100%
+          );
+      }
+      .icSlotLines {
+        position: absolute;
+        inset: -20%;
+        pointer-events: none;
+        opacity: 0.28;
+        background: repeating-linear-gradient(
+          -12deg,
+          color-mix(in srgb, var(--ic-glow) 48%, transparent) 0 2px,
+          transparent 2px 14px
+        );
+      }
+      .icSlot.active .icSlotLines {
+        opacity: 0.5;
+        animation: icSlotPulse 0.45s ease-out both;
+      }
+      @keyframes icSlotPulse {
+        from { transform: scale(1.18); opacity: 0.8; }
+        to { transform: scale(1); opacity: 0.5; }
+      }
+      .icSlotHero {
+        position: relative;
+        z-index: 2;
+        flex: 1;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 0;
+      }
+      .icSlotHero img {
+        height: clamp(250px, 46vh, 430px);
+        width: auto;
+        max-width: none;
+        max-height: none;
+        object-fit: contain;
+        transform: translateY(2%) scale(1);
+        filter:
+          drop-shadow(0 16px 24px rgba(0, 0, 0, 0.9))
+          drop-shadow(0 0 22px color-mix(in srgb, var(--ic-glow) 66%, transparent));
+        transition: transform 0.28s cubic-bezier(0.16, 0.9, 0.24, 1.1);
+      }
+      .icSlot.active .icSlotHero img {
+        transform: translateY(-2%) scale(1.08);
+      }
+      .icSlotBubble {
+        position: relative;
+        z-index: 3;
+        width: 100%;
+        margin-top: 8px;
+        padding: 7px 6px;
+        text-align: center;
+        background: rgba(4, 9, 18, 0.88);
+        border-top: 2px solid var(--ic-accent);
+        border-bottom: 2px solid var(--ic-accent);
+        clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+      }
+      .icSlotName {
+        font-family: var(--mono);
+        font-size: clamp(10px, 1.25vw, 15px);
+        font-weight: 900;
+        font-style: italic;
+        letter-spacing: 0.03em;
+        color: #ffffff;
+        white-space: nowrap;
+      }
+      .icSlotReady {
+        font-family: var(--mono);
+        font-size: clamp(11px, 1.35vw, 16px);
+        font-weight: 900;
+        font-style: italic;
+        color: var(--yellow);
+        text-shadow: 0 0 12px rgba(252, 238, 10, 0.65);
+      }
+      /* 当前入场角色的大号漫画台词气泡 */
+      .icCallout {
+        position: absolute;
+        left: 50%;
+        top: clamp(46px, 10vh, 88px);
+        transform: translateX(-50%);
+        z-index: 5;
+        display: inline-flex;
+        align-items: baseline;
+        gap: 12px;
+        padding: 10px 28px;
+        background: rgba(4, 9, 18, 0.92);
+        border-left: 5px solid var(--ic-accent, var(--cyan));
+        border-right: 5px solid var(--ic-accent, var(--cyan));
+        clip-path: var(--cut-md);
+        box-shadow:
+          0 12px 32px rgba(0, 0, 0, 0.82),
+          0 0 28px color-mix(in srgb, var(--ic-accent, var(--cyan)) 62%, transparent);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      .icCallout strong {
+        font-family: var(--mono);
+        font-size: clamp(22px, 4.2vmin, 46px);
+        font-weight: 900;
+        font-style: italic;
+        color: #ffffff;
+        text-shadow: 3px 3px 0 #040810;
+      }
+      .icCallout em {
+        font-family: var(--mono);
+        font-size: clamp(24px, 4.6vmin, 50px);
+        font-weight: 900;
+        font-style: italic;
+        color: var(--yellow);
+        text-shadow:
+          3px 3px 0 #040810,
+          0 0 24px rgba(252, 238, 10, 0.72);
+      }
+      .icCallout.pop {
+        animation: icCalloutPop 0.32s cubic-bezier(0.14, 0.92, 0.24, 1.12) both;
+      }
+      @keyframes icCalloutPop {
+        0% { opacity: 0; transform: translate(-50%, -18px) scale(1.24); }
+        100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      }
+
+      /* 镜头 4：全员集结战斗状态关键帧 */
+      .icBattle .icKeyImg {
+        object-position: 50% 62%;
+      }
+      .icKeyImg.zoomBattle {
+        animation: icZoomBattle 4.1s cubic-bezier(0.18, 0.82, 0.26, 1) forwards;
+      }
+      @keyframes icZoomBattle {
+        from { transform: scale(1.02); filter: contrast(1.06) saturate(1.1); }
+        to { transform: scale(1.12); filter: contrast(1.12) saturate(1.18); }
+      }
+      .icBattleCopy {
+        position: absolute;
+        left: 50%;
+        bottom: clamp(46px, 9.5vh, 92px);
+        transform: translateX(-50%);
+        z-index: 3;
+        width: min(92vw, 960px);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+      .icBattleTag {
+        padding: 4px 14px;
+        background: rgba(0, 240, 255, 0.18);
+        border: 1px solid var(--cyan);
+        font-family: var(--mono);
+        font-size: clamp(10px, 1.5vmin, 13px);
+        font-weight: 900;
+        letter-spacing: 0.26em;
+        color: #9ffaff;
+      }
+      .icBattleCopy strong {
+        font-size: clamp(22px, 4.4vmin, 44px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: var(--yellow);
+        text-shadow:
+          4px 4px 0 #040810,
+          0 0 28px rgba(252, 238, 10, 0.62);
+        animation: icTextSlam 0.36s cubic-bezier(0.14, 0.92, 0.24, 1.08) both;
+      }
+
+      /* 镜头 6：终极电影海报融合（上方 BOSS + 下方全员透明渐变融合 + 标题屏外重砸居中） */
+      .icPoster {
+        background: #03060c;
+      }
+      .icPosterBoss {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 56%;
+        object-fit: cover;
+        object-position: 50% 22%;
+        z-index: 1;
+        filter: contrast(1.14) saturate(1.15) brightness(0.92);
+        animation: icPosterBossIn 2.9s ease-out forwards;
+      }
+      @keyframes icPosterBossIn {
+        from { transform: scale(1.12); opacity: 0.65; }
+        to { transform: scale(1.03); opacity: 1; }
+      }
+      .icPosterHeroesWrap {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 76%;
+        z-index: 2;
+        overflow: hidden;
+        /* 上缘透明渐变遮罩上移：上方 BOSS 头部完整清晰，下方 8 位英雄更完整呈现 */
+        -webkit-mask-image: linear-gradient(
+          180deg,
+          transparent 0%,
+          rgba(0, 0, 0, 0.18) 10%,
+          rgba(0, 0, 0, 0.86) 24%,
+          #000000 36%,
+          #000000 100%
+        );
+        mask-image: linear-gradient(
+          180deg,
+          transparent 0%,
+          rgba(0, 0, 0, 0.18) 10%,
+          rgba(0, 0, 0, 0.86) 24%,
+          #000000 36%,
+          #000000 100%
+        );
+      }
+      .icPosterHeroes {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 50% 78%;
+        filter: contrast(1.1) saturate(1.18);
+        animation: icPosterHeroesIn 2.9s cubic-bezier(0.16, 0.82, 0.28, 1) forwards;
+      }
+      @keyframes icPosterHeroesIn {
+        from { transform: translateY(22px) scale(1.08); }
+        to { transform: translateY(0) scale(1.01); }
+      }
+      .icPosterGlow {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 37%;
+        height: 22%;
+        transform: translateY(-50%);
+        z-index: 3;
+        pointer-events: none;
+        background:
+          radial-gradient(
+            ellipse at 50% 50%,
+            rgba(255, 214, 102, 0.34) 0%,
+            rgba(0, 240, 255, 0.22) 38%,
+            rgba(255, 42, 109, 0.14) 64%,
+            transparent 82%
+          );
+        mix-blend-mode: screen;
+      }
+      .icPosterTitle {
+        position: absolute;
+        left: 50%;
+        top: 37%;
+        z-index: 4;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        text-align: center;
+        pointer-events: none;
+        animation: icTitleFromOffscreen 0.56s cubic-bezier(0.12, 0.94, 0.2, 1.04) both;
+      }
+      .icPosterTitle img {
+        width: clamp(250px, 44vw, 540px);
+        max-width: 90vw;
+        height: auto;
+        filter:
+          drop-shadow(0 16px 34px rgba(0, 0, 0, 0.95))
+          drop-shadow(0 0 28px rgba(0, 240, 255, 0.65))
+          drop-shadow(0 0 12px rgba(252, 238, 10, 0.45));
+      }
+      .icPosterTitle span {
+        padding: 4px 16px;
+        background: rgba(4, 9, 18, 0.84);
+        border-left: 3px solid var(--yellow);
+        border-right: 3px solid var(--yellow);
+        font-family: var(--mono);
+        font-size: clamp(10px, 1.6vmin, 14px);
+        font-weight: 900;
+        letter-spacing: 0.32em;
+        color: var(--cyan);
+        text-shadow: 0 0 14px rgba(0, 240, 255, 0.65);
+      }
+      @keyframes icTitleFromOffscreen {
+        0% {
+          opacity: 0;
+          transform: translate(-50%, -140vh) scale(3.4);
+          filter: blur(10px) brightness(1.8);
+        }
+        68% {
+          opacity: 1;
+          transform: translate(-50%, -48%) scale(0.94);
+          filter: blur(0) brightness(1.18);
+        }
+        84% {
+          transform: translate(-50%, -51%) scale(1.03);
+          filter: blur(0) brightness(1.04);
+        }
+        100% {
+          opacity: 1;
+          transform: translate(-50%, -50%) scale(1);
+          filter: blur(0) brightness(1);
+        }
+      }
+      .icPosterEnter {
+        position: absolute;
+        left: 50%;
+        bottom: clamp(44px, 8.5vh, 88px);
+        transform: translateX(-50%);
+        z-index: 9;
+        min-width: clamp(210px, 24vw, 280px);
+        height: clamp(50px, 6.4vh, 60px);
+        padding: 0 36px;
+        background: linear-gradient(135deg, #fff24d 0%, #fcee0a 62%, #e6c400 100%);
+        color: #05080f;
+        font-family: var(--sans);
+        font-size: clamp(17px, 2.2vmin, 21px);
+        font-weight: 900;
+        letter-spacing: 0.16em;
+        clip-path: var(--cut-md);
+        border-bottom: 3px solid var(--red);
+        filter:
+          drop-shadow(-4px 4px 0 rgba(255, 42, 109, 0.9))
+          drop-shadow(0 0 26px rgba(252, 238, 10, 0.65));
+        cursor: pointer;
+      }
+      .icPosterEnter.show {
+        animation:
+          icEnterRise 0.42s cubic-bezier(0.14, 0.92, 0.24, 1.1) both,
+          icEnterPulse 1.8s 0.45s ease-in-out infinite;
+      }
+      .icPosterEnter:hover {
+        background: linear-gradient(135deg, #5efce8 0%, #00f0ff 68%, #00b8e6 100%);
+        border-bottom-color: var(--yellow);
+        filter:
+          drop-shadow(4px 4px 0 rgba(255, 42, 109, 0.95))
+          drop-shadow(0 0 30px rgba(0, 240, 255, 0.78));
+      }
+      .icPosterEnter:active {
+        transform: translateX(-50%) scale(0.96);
+      }
+      @keyframes icEnterRise {
+        from {
+          opacity: 0;
+          transform: translate(-50%, 28px) scale(0.9);
+        }
+        to {
+          opacity: 1;
+          transform: translate(-50%, 0) scale(1);
+        }
+      }
+      @keyframes icEnterPulse {
+        0%, 100% {
+          filter:
+            drop-shadow(-4px 4px 0 rgba(255, 42, 109, 0.9))
+            drop-shadow(0 0 22px rgba(252, 238, 10, 0.55));
+        }
+        50% {
+          filter:
+            drop-shadow(-4px 4px 0 rgba(255, 42, 109, 0.95))
+            drop-shadow(0 0 36px rgba(252, 238, 10, 0.92));
+        }
+      }
+
+      /* ===== 移动端竖屏：7 格垂直条漫累积 + 电影海报竖版构图 ===== */
+      @media (max-aspect-ratio: 1/1) {
+        .comicIntro:before,
+        .comicIntro:after {
+          height: 16px;
+        }
+        .icKeyImg {
+          object-position: 50% 42%;
+        }
+        .icSummonCopy,
+        .icBossCopy,
+        .icBattleCopy {
+          bottom: clamp(58px, 11vh, 110px);
+        }
+        .icStripWall {
+          inset: 16px 0;
+          grid-template-columns: 1fr;
+          grid-template-rows: repeat(7, 1fr);
+          gap: 3px;
+        }
+        .icSlot {
+          flex-direction: row;
+          justify-content: space-between;
+          align-items: center;
+          padding: 4px 16px;
+          transform: translateX(-108%) scale(1.04);
+        }
+        .icSlot:nth-child(even) {
+          flex-direction: row-reverse;
+          transform: translateX(108%) scale(1.04);
+        }
+        .icSlot.revealed {
+          transform: translateX(0) scale(1);
+        }
+        .icSlotHero {
+          flex: 0 0 auto;
+          width: 38vw;
+          height: 100%;
+          overflow: visible;
+        }
+        .icSlotHero img {
+          height: 16.5vh;
+          width: auto;
+          max-width: none;
+          max-height: none;
+          transform: translateY(6%) scale(1);
+        }
+        .icSlot.active .icSlotHero img {
+          transform: translateY(3%) scale(1.08);
+        }
+        .icSlotBubble {
+          width: auto;
+          min-width: 46vw;
+          margin-top: 0;
+          padding: 6px 14px;
+          flex-direction: row;
+          justify-content: center;
+          gap: 8px;
+        }
+        .icSlotName {
+          font-size: clamp(13px, 3.8vw, 18px);
+        }
+        .icSlotReady {
+          font-size: clamp(14px, 4.1vw, 20px);
+        }
+        .icCallout {
+          top: auto;
+          bottom: clamp(26px, 4.5vh, 48px);
+          padding: 8px 20px;
+        }
+        .icPosterBoss {
+          height: 54%;
+          object-position: 50% 24%;
+        }
+        .icPosterHeroesWrap {
+          height: 74%;
+        }
+        .icPosterHeroes {
+          object-position: 50% 74%;
+        }
+        .icPosterTitle {
+          top: 36%;
+        }
+        .icPosterTitle img {
+          width: min(82vw, 390px);
+        }
+      }
+
