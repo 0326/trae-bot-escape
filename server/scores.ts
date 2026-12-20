@@ -75,22 +75,30 @@ async function dbCount(path: string): Promise<number | null> {
 
 const request = dbRequest;
 
-type RunRow = { run_id: string; user_id: string; started_at: string; used: boolean };
+function scoreTable(overtime: boolean) {
+  return overtime ? 'overtime_scores' : 'best_scores';
+}
+
+function sortOrder(overtime: boolean) {
+  return overtime ? 'distance.desc,perfects.desc,tokens.desc,updated_at.asc' : 'distance.desc,tokens.desc,updated_at.asc';
+}
+
+type RunRow = { overtime: boolean; run_id: string; user_id: string; started_at: string; used: boolean };
 
 /** 开局：签发一次性会话票据，成绩必须凭票据提交。 */
-export async function openRun(userId: string): Promise<string> {
+export async function openRun(userId: string, overtime = false): Promise<string> {
   const runId = globalThis.crypto.randomUUID();
   await request('/rest/v1/runs', {
     method: 'POST',
     headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ run_id: runId, user_id: userId }),
+    body: JSON.stringify({ run_id: runId, user_id: userId, ...(overtime ? { overtime } : {}) }),
   });
   return runId;
 }
 
 async function loadRun(runId: string): Promise<RunRow | null> {
   const rows = await request(
-    `/rest/v1/runs?select=run_id,user_id,started_at,used&run_id=eq.${encodeURIComponent(runId)}&limit=1`,
+    `/rest/v1/runs?select=*&run_id=eq.${encodeURIComponent(runId)}&limit=1`,
   );
   return Array.isArray(rows) && rows[0] ? (rows[0] as RunRow) : null;
 }
@@ -127,29 +135,31 @@ type BestRow = {
   nickname: string | null;
   avatar: string | null;
   distance: number;
+  perfects: number;
   tokens: number | null;
   updated_at?: string | null;
 };
 
-async function readBest(userId: string): Promise<BestRow | null> {
+async function readBest(userId: string, overtime = false): Promise<BestRow | null> {
   const rows = await request(
-    `/rest/v1/best_scores?select=user_id,nickname,avatar,distance,tokens,updated_at&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
+    `/rest/v1/${scoreTable(overtime)}?select=user_id,nickname,avatar,distance,perfects,tokens,updated_at&user_id=eq.${encodeURIComponent(userId)}&limit=1`,
   );
   return Array.isArray(rows) && rows[0] ? (rows[0] as BestRow) : null;
 }
 
-export async function listLeaderboard(limit = 100, userId?: string): Promise<ScoreEntry[]> {
+export async function listLeaderboard(limit = 100, userId?: string, overtime = false): Promise<ScoreEntry[]> {
   const query = new URLSearchParams({
-    select: 'user_id,nickname,avatar,distance,tokens,updated_at',
-    order: 'distance.desc,tokens.desc,updated_at.asc',
+    select: 'user_id,nickname,avatar,distance,perfects,tokens,updated_at',
+    order: sortOrder(overtime),
     limit: String(limit),
   });
-  const rows = await request(`/rest/v1/best_scores?${query.toString()}`);
+  const rows = await request(`/rest/v1/${scoreTable(overtime)}?${query.toString()}`);
   if (!Array.isArray(rows)) return [];
   return (rows as BestRow[]).map(row => ({
     nickname: row.nickname ?? undefined,
     avatar: row.avatar ?? undefined,
     distance: row.distance,
+    perfects: row.perfects ?? 0,
     tokens: row.tokens ?? 0,
     updatedAt: row.updated_at ?? undefined,
     me: userId ? row.user_id === userId : undefined,
@@ -157,30 +167,32 @@ export async function listLeaderboard(limit = 100, userId?: string): Promise<Sco
 }
 
 /** 当前账号的最好成绩与名次；没有上榜记录时返回 null */
-export async function myStanding(userId: string): Promise<LeaderboardSelf | null> {
-  const row = await readBest(userId);
+export async function myStanding(userId: string, overtime = false): Promise<LeaderboardSelf | null> {
+  const row = await readBest(userId, overtime);
   if (!row) return null;
   return {
-    rank: await rankOf(userId, row),
+    rank: await rankOf(userId, row, overtime),
     distance: row.distance,
+    perfects: row.perfects ?? 0,
     tokens: row.tokens ?? 0,
     nickname: row.nickname ?? undefined,
     avatar: row.avatar ?? undefined,
   };
 }
 
-async function rankOf(userId: string, knownRow?: BestRow | null): Promise<number> {
-  const row = knownRow ?? (await readBest(userId));
+async function rankOf(userId: string, row: BestRow, overtime: boolean): Promise<number> {
   if (row) {
     const distance = row.distance;
     const tokens = row.tokens ?? 0;
+    const tied = 'distance.eq.' + distance + (overtime ? ',perfects.eq.' + row.perfects : '');
     const clauses = [
       `distance.gt.${distance}`,
-      `and(distance.eq.${distance},tokens.gt.${tokens})`,
+      ...(overtime ? [`and(distance.eq.${distance},perfects.gt.${row.perfects})`] : []),
+      `and(${tied},tokens.gt.${tokens})`,
     ];
     if (row.updated_at) {
       clauses.push(
-        `and(distance.eq.${distance},tokens.eq.${tokens},updated_at.lt.${row.updated_at})`,
+        `and(${tied},tokens.eq.${tokens},updated_at.lt.${row.updated_at})`,
       );
     }
     const countQuery = new URLSearchParams({
@@ -188,7 +200,7 @@ async function rankOf(userId: string, knownRow?: BestRow | null): Promise<number
       or: `(${clauses.join(',')})`,
     });
     try {
-      const ahead = await dbCount(`/rest/v1/best_scores?${countQuery.toString()}`);
+      const ahead = await dbCount(`/rest/v1/${scoreTable(overtime)}?${countQuery.toString()}`);
       if (typeof ahead === 'number' && Number.isFinite(ahead)) {
         return ahead + 1;
       }
@@ -198,17 +210,17 @@ async function rankOf(userId: string, knownRow?: BestRow | null): Promise<number
   }
   const query = new URLSearchParams({
     select: 'user_id',
-    order: 'distance.desc,tokens.desc,updated_at.asc',
+    order: sortOrder(overtime),
     limit: '1000',
   });
-  const rows = await request(`/rest/v1/best_scores?${query.toString()}`);
+  const rows = await request(`/rest/v1/${scoreTable(overtime)}?${query.toString()}`);
   if (!Array.isArray(rows)) return 1;
   const idx = (rows as Array<{ user_id: string }>).findIndex(item => item.user_id === userId);
   return idx >= 0 ? idx + 1 : rows.length + 1;
 }
 
 export type SubmitOutcome =
-  | { accepted: true; rank: number; best: number }
+  | { accepted: true; overtime: boolean; rank: number; best: number }
   | { accepted: false; reason: string };
 
 /**
@@ -226,7 +238,8 @@ export async function submitRun(
   if (run.used) return { accepted: false, reason: 'run_already_used' };
 
   const elapsed = (Date.now() - new Date(run.started_at).getTime()) / 1000;
-  const verdict = checkRun(input, elapsed, meta);
+  const overtime = run.overtime === true;
+  const verdict = checkRun(input, elapsed, { ...meta, overtime });
   const consumed = await consumeRun(input.runId, user.uid);
   if (!consumed) {
     return { accepted: false, reason: 'run_already_used' };
@@ -236,31 +249,32 @@ export async function submitRun(
   }
 
   const tokens = input.tokens ?? 0;
-  const previous = await readBest(user.uid);
+  const previous = await readBest(user.uid, overtime);
   /* 宿主偶尔不返回昵称/头像，沿用榜上已有值，避免被写成 null */
   const nickname = user.nickname?.slice(0, 40) ?? previous?.nickname ?? null;
   const avatar = user.avatar?.slice(0, 500) ?? previous?.avatar ?? null;
+  const perfectDelta = overtime ? (input.perfects ?? 0) - (previous?.perfects ?? 0) : 0;
   const improved =
     !previous ||
     input.distance > previous.distance ||
-    (input.distance === previous.distance && tokens > (previous.tokens ?? 0));
+    (input.distance === previous.distance && (perfectDelta > 0 || (perfectDelta === 0 && tokens > (previous.tokens ?? 0))));
   if (!improved) {
     /* 成绩没提升也同步昵称/头像，避免榜单长期显示旧资料 */
     const identity: Record<string, string> = {};
     if (nickname) identity.nickname = nickname;
     if (avatar) identity.avatar = avatar;
     if (Object.keys(identity).length) {
-      await request(`/rest/v1/best_scores?user_id=eq.${encodeURIComponent(user.uid)}`, {
+      await request(`/rest/v1/${scoreTable(overtime)}?user_id=eq.${encodeURIComponent(user.uid)}`, {
         method: 'PATCH',
         headers: { Prefer: 'return=minimal' },
         body: JSON.stringify(identity),
       });
     }
-    return { accepted: true, rank: await rankOf(user.uid, previous), best: previous.distance };
+    return { accepted: true, overtime, rank: await rankOf(user.uid, previous, overtime), best: previous.distance };
   }
 
   const updatedAt = new Date().toISOString();
-  await request('/rest/v1/best_scores?on_conflict=user_id', {
+  await request(`/rest/v1/${scoreTable(overtime)}?on_conflict=user_id`, {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
     body: JSON.stringify({
@@ -281,9 +295,10 @@ export async function submitRun(
     avatar,
     distance: input.distance,
     tokens,
+    perfects: input.perfects ?? 0,
     updated_at: updatedAt,
   };
-  return { accepted: true, rank: await rankOf(user.uid, nextBest), best: input.distance };
+  return { accepted: true, overtime, rank: await rankOf(user.uid, nextBest, overtime), best: input.distance };
 }
 
 export async function myBestDistance(userId: string): Promise<number> {

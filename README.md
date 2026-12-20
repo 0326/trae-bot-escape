@@ -276,9 +276,14 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | 表 | 关键字段 | 用途 |
 | --- | --- | --- |
 | `profiles` | `user_id`(PK)、`data`(jsonb)、`updated_at` | 账号档案：钱包、角色、签到、封禁状态 |
-| `runs` | `run_id`(PK)、`user_id`、`started_at`、`used` | 开局票据与服务端计时 |
+| `runs` | `run_id`(PK)、`user_id`、`started_at`、`used`、`overtime` | 开局票据与服务端计时 |
 | `best_scores` | `user_id`(PK)、`nickname`、`avatar`、`distance`、`tokens`、`perfects`、`stages`、`updated_at` | 大神榜与最好成绩 |
+| `overtime_scores` | 同 `best_scores` | 加班卷王榜，距离以整数米存储 |
 | `claude_appeals` | `id`、`user_id`、`nickname`、`reason`、`status`、`created_at`、`resolved_at` | 克劳德封禁申诉 |
+
+### 无限加班
+
+部署前在托管 PostgreSQL 执行一次 [scripts/overtime.sql](scripts/overtime.sql)，确保服务端数据库角色可读写新表。老票据默认为经典模式。首通 1000 米后，开局传 `overtime: true` 进入无限加班，同样的参数可用于 `get_leaderboard`。每 100 米折算 1 小时，速度在第十阶段封顶。加班卷王榜依次按距离、完美操作、剩余 T 币降序和上榜时间升序排列。运行 `node --test scripts/test-overtime.mjs` 可离线验证。
 
 ### 校验规则
 
@@ -286,9 +291,9 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 
 | reason | 含义 |
 | --- | --- |
-| `run_too_short` / `run_too_long` | 局时长 < 1.5s 或 > 900s |
-| `elapsed_mismatch` | 客户端时长与服务端相差超过 12s |
-| `distance_impossible` | 距离超过 1000m 或为负 |
+| `run_too_short` / `run_too_long` | 局时长 < 1.5s 或经典模式 > 900s |
+| `elapsed_mismatch` | 客户端时长与服务端相差超过 12s（加班允许暂停，仅限制客户端超前） |
+| `distance_impossible` | 经典模式距离超过 1000m |
 | `speed_impossible` | 距离超出该角色在该时长内的物理上限（或低于下限） |
 | `tokens_impossible` | 剩余 T 币超过按距离与连击加成计算的投放上限 |
 | `perfects_impossible` / `stages_impossible` | 完美操作或阶段索引超出合理范围 |

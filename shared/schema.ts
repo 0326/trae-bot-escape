@@ -40,6 +40,7 @@ const toCheckin = (value: unknown): CheckinState => {
 
 export const profileSchema = z.object({
   best: z.number().catch(0),
+  overtimeBest: z.number().optional(),
   runs: z.number().catch(0),
   tokens: z.number().catch(0),
   perfects: z.number().catch(0),
@@ -102,6 +103,7 @@ export const scoreEntrySchema = z.object({
   nickname: z.string().optional(),
   avatar: z.string().optional(),
   distance: z.number(),
+  perfects: z.number().optional(),
   tokens: z.number().optional(),
   updatedAt: z.string().optional(),
   /** 该行是否属于当前登录账号 */
@@ -113,6 +115,7 @@ export type ScoreEntry = z.infer<typeof scoreEntrySchema>;
 export const leaderboardSelfSchema = z.object({
   rank: z.number(),
   distance: z.number(),
+  perfects: z.number().optional(),
   tokens: z.number(),
   nickname: z.string().optional(),
   avatar: z.string().optional(),
@@ -132,6 +135,7 @@ export const runTicketSchema = z.object({
 
 /** 开局入参：角色由服务端校验归属与封禁状态 */
 export const startRunSchema = z.object({
+  overtime: z.boolean().optional(),
   character: z.string().min(1).max(32).optional(),
 });
 
@@ -217,11 +221,11 @@ export type ReviveResult = z.infer<typeof reviveResultSchema>;
 
 export const submitScoreSchema = z.object({
   runId: z.string().min(8).max(64),
-  distance: z.number().int().min(0).max(200000),
-  tokens: z.number().int().min(0).max(200000).optional(),
-  perfects: z.number().int().min(0).max(200000).optional(),
+  distance: z.number().int().min(0).max(2147483647),
+  tokens: z.number().int().min(0).max(2147483647).optional(),
+  perfects: z.number().int().min(0).max(2147483647).optional(),
   stages: z.number().int().min(0).max(2000).optional(),
-  elapsed: z.number().min(0).max(7200).optional(),
+  elapsed: z.number().min(0).max(2147483647).optional(),
 });
 export type SubmitScoreInput = z.infer<typeof submitScoreSchema>;
 

@@ -5,6 +5,7 @@ import {
   maxDistanceForElapsed,
   maxTokensForDistance,
   minElapsedForDistance,
+  progressSpeedAt,
 } from '../shared/config.js';
 
 /** 单局最长时长（秒），超过即视为异常会话 */
@@ -17,6 +18,7 @@ export const RUN_QUOTA = { windowMinutes: 10, max: 40 };
 export type RunAuditMeta = {
   character?: string;
   revived?: boolean;
+  overtime?: boolean;
 };
 
 export type RuleResult =
@@ -35,8 +37,14 @@ export function checkRun(
   if (!Number.isFinite(serverElapsedSeconds) || serverElapsedSeconds < MIN_RUN_SECONDS) {
     return { ok: false, reason: 'run_too_short' };
   }
-  if (serverElapsedSeconds > MAX_RUN_SECONDS + 5) {
+  if (!meta?.overtime && serverElapsedSeconds > MAX_RUN_SECONDS + 5) {
     return { ok: false, reason: 'run_too_long' };
+  }
+  // 加班允许暂停，推进和奖励校验只计算实际游戏时长。
+  if (meta?.overtime) {
+    if (input.elapsed == null || input.elapsed > serverElapsedSeconds + GAME_CONFIG.elapsedTolerance)
+      return { ok: false, reason: 'elapsed_mismatch' };
+    serverElapsedSeconds = Math.min(serverElapsedSeconds, input.elapsed);
   }
   if (
     typeof input.elapsed === 'number' &&
@@ -51,7 +59,7 @@ export function checkRun(
   }
 
   // 发布距离封顶：进度条本身不会超过目标距离
-  if (distance > GAME_CONFIG.goalMeters) {
+  if (!meta?.overtime && distance > GAME_CONFIG.goalMeters) {
     return { ok: false, reason: 'distance_impossible' };
   }
 
@@ -60,12 +68,15 @@ export function checkRun(
 
   // 时长下限：这段距离不可能比当前出战角色全速推进更短
   const tolerance = GAME_CONFIG.elapsedTolerance;
-  if (serverElapsedSeconds + tolerance < minElapsedForDistance(distance, speedMultiplier)) {
+  const extra = Math.max(0, distance - GAME_CONFIG.goalMeters);
+  const minimum = minElapsedForDistance(distance, speedMultiplier)
+    + extra / progressSpeedAt(GAME_CONFIG.stageCount - 1, speedMultiplier);
+  if (serverElapsedSeconds + tolerance < minimum) {
     return { ok: false, reason: 'speed_impossible' };
   }
 
   // 距离上限：服务端时长内最多能推进多远
-  if (distance > maxDistanceForElapsed(serverElapsedSeconds + tolerance, speedMultiplier) + 1) {
+  if (!meta?.overtime && distance > maxDistanceForElapsed(serverElapsedSeconds + tolerance, speedMultiplier) + 1) {
     return { ok: false, reason: 'speed_impossible' };
   }
 

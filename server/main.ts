@@ -156,7 +156,7 @@ export default defineApp({
       async run(input, { storage }) {
         try {
           const user = currentUser();
-          const { character } = startRunSchema.parse(input ?? {});
+          const { character, overtime } = startRunSchema.parse(input ?? {});
           const target = character ?? 'trae';
           if (CHARACTER_PRICES[target] === undefined) throw new Error('unknown_character');
           return await withProfileLock(user.uid, async () => {
@@ -168,7 +168,10 @@ export default defineApp({
             // 克劳德用过一次即封禁；管理员通过申诉解封后（claudeUnbannedAt 有值）不再重复封禁
             if (target === BAN_ONCE_CHARACTER && profile.claudeBanned) throw new Error('claude_banned');
             if (profile.wallet < ECONOMY.runEntryCost) throw new Error('insufficient_tokens');
-            const runId = await openRun(user.uid);
+            if (overtime && profile.best < GAME_CONFIG.goalMeters && await myBestDistance(user.uid) < GAME_CONFIG.goalMeters) {
+              throw new Error('overtime_locked');
+            }
+            const runId = await openRun(user.uid, overtime);
             const wallet = profile.wallet - ECONOMY.runEntryCost;
             /* 克劳德每使用一次即封禁一次：解封后再次出战会重新进入封禁，需再申诉 */
             const claudeBanned = profile.claudeBanned || target === BAN_ONCE_CHARACTER;
@@ -272,21 +275,22 @@ export default defineApp({
     },
     get_leaderboard: {
       description:
-        '读取大神榜：按发布进度降序、剩余 Token 降序、上榜时间升序排名（前 100），并返回当前账号的名次与最好成绩。',
-      input: z.object({}),
+        '读取发布大神榜或加班卷王榜（overtime=true）。加班每 100 米计 1 小时，同距离先比较完美操作。返回前 100 与个人名次。',
+      input: z.object({ overtime: z.boolean().optional() }),
       output: leaderboardSchema,
       ui: true,
       annotations: { readOnlyHint: true, destructiveHint: false },
-      async run() {
+      async run(input) {
+        const overtime = !!input?.overtime;
         let uid: string | undefined;
         try {
           uid = currentUser().uid;
         } catch {
           uid = undefined;
         }
-        const entries = await listLeaderboard(100, uid);
+        const entries = await listLeaderboard(100, uid, overtime);
         if (!uid) return { entries, self: null };
-        return { entries, self: await myStanding(uid).catch(() => null) };
+        return { entries, self: await myStanding(uid, overtime).catch(() => null) };
       },
     },
     submit_score: {
@@ -309,13 +313,14 @@ export default defineApp({
             return { accepted: false, reason: outcome.reason };
           }
           const current = stateSchema.parse(await storage.read());
-          const reward = runReward(payload.tokens ?? 0, payload.distance >= GAME_CONFIG.goalMeters);
+          const reward = runReward(payload.tokens ?? 0, !outcome.overtime && payload.distance >= GAME_CONFIG.goalMeters);
           const wallet = current.profile.wallet + reward;
           await storage.save({
             ...current,
             profile: {
               ...current.profile,
-              best: Math.max(current.profile.best, outcome.best),
+              best: outcome.overtime ? current.profile.best : Math.max(current.profile.best, outcome.best),
+              overtimeBest: outcome.overtime ? outcome.best : current.profile.overtimeBest ?? 0,
               runs: current.profile.runs + 1,
               tokens: current.profile.tokens + (payload.tokens ?? 0),
               perfects: current.profile.perfects + (payload.perfects ?? 0),
@@ -337,6 +342,7 @@ export default defineApp({
         const { profile } = stateSchema.parse(await storage.read());
         return {
           best: Math.max(profile.best, await myBestDistance(currentUser().uid)),
+          overtimeBest: profile.overtimeBest ?? 0,
           runs: profile.runs,
           tokens: profile.tokens,
           perfects: profile.perfects,
