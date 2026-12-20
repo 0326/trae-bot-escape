@@ -578,6 +578,12 @@ export function bootGame() {
     setPanel: (v) => {
       panel = v;
     },
+    isOpen: () => panel === "share",
+    /* 分享失败或用户中途关闭时：结算页要原样回来，否则会卡在无法操作的游戏结束画面 */
+    restore: () => {
+      closePopup();
+      if (state === "result") renderResult();
+    },
   });
   $("share").onclick = () => openShare("lobby");
 
@@ -1859,6 +1865,11 @@ export function bootGame() {
     } catch {}
   }
   $("track").addEventListener("pointerdown", (e) => {
+    /* 兜底：结算态但弹层不在（例如分享失败关掉了弹层），点画面直接回大厅，避免卡死 */
+    if (state === "result" && !$("dialog").open) {
+      home();
+      return;
+    }
     if (state !== "riding" || run.reason || e.button !== 0 || finger) return;
     if (!e.isPrimary) return;
     e.preventDefault();

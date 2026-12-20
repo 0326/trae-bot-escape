@@ -7,6 +7,7 @@ export function createShare(ctx) {
 
   let current = null;
   let textIndex = 0;
+  let requestSeq = 0;
 
   const hours = (distance) =>
     (Math.max(0, distance) / 100).toFixed(1).replace(/\.0$/, "");
@@ -204,6 +205,13 @@ export function createShare(ctx) {
       return;
     }
     soundClick();
+    /* 用户可能中途关掉弹层：这里的序号用于丢弃过期响应，避免把结算页顶掉 */
+    const mine = ++requestSeq;
+    const alive = () => mine === requestSeq && (ctx.isOpen ? ctx.isOpen() : true);
+    const leave = () => {
+      if (ctx.restore) ctx.restore();
+      else closePopup();
+    };
     setPanel("share");
     popup(
       "share",
@@ -212,8 +220,9 @@ export function createShare(ctx) {
     );
     try {
       const result = await api.share(kind, runId);
+      if (!alive()) return;
       if (!result || !result.ok) {
-        closePopup();
+        leave();
         const reason = result?.reason || "";
         notice(
           reason === "run_not_found"
@@ -225,7 +234,7 @@ export function createShare(ctx) {
         return;
       }
       if (!result.texts?.length || !result.snapshot) {
-        closePopup();
+        leave();
         notice("分享内容为空，稍后再试");
         return;
       }
@@ -237,7 +246,8 @@ export function createShare(ctx) {
       };
       render();
     } catch (err) {
-      closePopup();
+      if (!alive()) return;
+      leave();
       notice("分享生成失败：" + (ctx.shortError ? ctx.shortError(err) : err));
     }
   }
