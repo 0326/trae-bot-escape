@@ -15,7 +15,8 @@
         --red: #ff2a6d;
         --ink: #eefcff;
         --muted: #7ea6b8;
-        --sz: clamp(38px, 6vmin, 52px);
+        /* 触屏设备上 HUD 按钮不小于 44px，保证手指可点中 */
+        --sz: clamp(44px, 6vmin, 52px);
         --edge: clamp(14px, 2.8vmin, 30px);
         --sans:
           "Inter", "PingFang SC", "SF Pro Display", -apple-system,
@@ -61,7 +62,23 @@
         font-family: var(--sans);
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        /* 移动端禁止下拉回弹与横向滑动切页，避免手势被浏览器抢走 */
+        overscroll-behavior: none;
+      }
+      /* 只锁游戏画面与大厅的手势；弹层仍要能上下滑动，否则手机上列表划不动 */
+      #track,
+      #home,
+      #hud {
         touch-action: none;
+      }
+      /* 移动端浏览器工具栏会改变可视高度，优先用 dvh 避免底部按钮被遮住 */
+      @supports (height: 100dvh) {
+        html,
+        body,
+        #game {
+          height: 100dvh;
+        }
       }
       [hidden] {
         display: none !important;
@@ -200,6 +217,15 @@
       }
       .actions {
         right: max(env(safe-area-inset-right, 0px), var(--edge));
+      }
+      /* 窄屏触屏：iOS 上全屏按钮意义不大，先让位给玩法与分享，避免按钮互相挤压 */
+      @media (pointer: coarse) and (max-width: 430px) {
+        .cluster {
+          gap: 7px;
+        }
+        #home .actions #full {
+          display: none;
+        }
       }
       button {
         font: inherit;

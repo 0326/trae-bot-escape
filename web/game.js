@@ -1848,9 +1848,19 @@ export function bootGame() {
       }
     }
   });
+  /* 触屏手势：达到阈值即触发，并把基点挪到当前手指位置，
+     这样不抬手也能「左→上」连招；斜滑按主轴占比判定，避免误触发。 */
   let finger = null;
+  const swipeFloor = () => Math.max(18, Math.min(34, innerWidth * 0.06));
+  function haptic() {
+    if (!saves.sound) return;
+    try {
+      navigator.vibrate?.(8);
+    } catch {}
+  }
   $("track").addEventListener("pointerdown", (e) => {
     if (state !== "riding" || run.reason || e.button !== 0 || finger) return;
+    if (!e.isPrimary) return;
     e.preventDefault();
     $("track").setPointerCapture(e.pointerId);
     finger = {
@@ -1858,31 +1868,41 @@ export function bootGame() {
       x: e.clientX,
       y: e.clientY,
       stamp: e.timeStamp,
+      acted: false,
     };
   });
   function swipe(e, end) {
     if (!finger || finger.id !== e.pointerId || state !== "riding") return;
-    let x = e.clientX - finger.x,
-      y = e.clientY - finger.y;
-    if (
-      Math.max(Math.abs(x), Math.abs(y)) >=
-      Math.max(16, Math.min(36, innerWidth * 0.047))
-    ) {
+    const dx = e.clientX - finger.x,
+      dy = e.clientY - finger.y;
+    const ax = Math.abs(dx),
+      ay = Math.abs(dy);
+    if (Math.max(ax, ay) >= swipeFloor()) {
+      /* 斜滑且还没抬手时先不判定，等玩家滑得更明确 */
+      if (!end && Math.max(ax, ay) < Math.min(ax, ay) * 1.15) return;
       run.act(
-        Math.abs(x) > Math.abs(y)
-          ? x < 0
+        ax > ay
+          ? dx < 0
             ? "left"
             : "right"
-          : y < 0
+          : dy < 0
             ? "jump"
             : "duck",
       );
-      finger = null;
+      haptic();
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      finger.stamp = e.timeStamp;
+      finger.acted = true;
+      if (end) finger = null;
     } else if (end) {
-      if (e.timeStamp - finger.stamp < 400)
+      /* 轻点：有转弯提示时按左右半屏换道，否则起跳 */
+      if (!finger.acted && e.timeStamp - finger.stamp < 400) {
         run.act(
           run.prompt ? (e.clientX < innerWidth / 2 ? "left" : "right") : "jump",
         );
+        haptic();
+      }
       finger = null;
     }
   }
@@ -1891,6 +1911,9 @@ export function bootGame() {
   $("track").onpointercancel = () => {
     finger = null;
   };
+  $("track").addEventListener("lostpointercapture", () => {
+    finger = null;
+  });
   window.addEventListener("resize", () => {
     painter.resize();
     if (run) painter.draw(victoryView || run, 0);

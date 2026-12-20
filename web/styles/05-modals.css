@@ -19,6 +19,13 @@
       dialog[open] {
         animation: cyberPop 0.22s cubic-bezier(0.16, 0.9, 0.24, 1.12);
       }
+      /* 弹层内容允许纵向滚动，并开启 iOS 惯性滚动 */
+      #dialog .frame,
+      #dialog #content,
+      #dialog .lbBoard {
+        touch-action: pan-y;
+        -webkit-overflow-scrolling: touch;
+      }
       @keyframes cyberPop {
         from {
           transform: translateY(16px) scale(0.94);
@@ -250,6 +257,8 @@
       .plain {
         min-width: 176px;
         color: #b2dce8;
+        /* 与 .pair button 对齐：触屏点按高度不低于 44px */
+        min-height: 44px;
       }
 
       /* 数据仪表盘瓦片 */

@@ -125,6 +125,10 @@
   word-break: break-word;
   max-height: 168px;
   overflow-y: auto;
+  /* 移动端允许长按选中文案，方便手动复制 */
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: pan-y;
 }
 .shareActions {
   display: flex;
@@ -153,5 +157,18 @@
   opacity: 0.45;
   color: #7e8ca4 !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+
+/* 触屏：分享动作按钮统一放大到 48px，避免拇指点偏 */
+@media (pointer: coarse) {
+  #dialog.share .shareActions .mainBtn,
+  #dialog.share .shareActions .plain,
+  #dialog.share .shareActions .pair button {
+    min-height: 48px;
+    font-size: 15px;
+  }
+  #dialog.share .shareSay {
+    max-height: 32vh;
+  }
 }
 
