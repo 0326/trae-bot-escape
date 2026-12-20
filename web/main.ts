@@ -48,8 +48,8 @@ const app = mountApp({
 
 type GameBridge = {
   me: () => Promise<{ uid: string; nickname?: string; avatar?: string } | null>;
-  leaderboard: () => Promise<{ entries: ScoreEntry[]; self: LeaderboardSelf | null }>;
-  startRun: (character?: string) => Promise<{ runId: string; wallet: number }>;
+  leaderboard: (overtime?: boolean) => Promise<{ entries: ScoreEntry[]; self: LeaderboardSelf | null }>;
+  startRun: (character?: string, overtime?: boolean) => Promise<{ runId: string; wallet: number }>;
   submit: (payload: {
     runId: string;
     distance: number;
@@ -143,12 +143,12 @@ const bridge: GameBridge = {
     const value = await app.read({ path: '/api/me', tool: 'current_user' });
     return userSchema.parse(value);
   },
-  async leaderboard() {
-    const board = leaderboardSchema.parse(await invoke('get_leaderboard'));
+  async leaderboard(overtime = false) {
+    const board = leaderboardSchema.parse(await invoke('get_leaderboard', { overtime }));
     return { entries: board.entries, self: board.self ?? null };
   },
-  async startRun(character) {
-    const ticket = await invoke('start_run', character ? { character } : {});
+  async startRun(character, overtime = false) {
+    const ticket = await invoke('start_run', { character, overtime });
     return runTicketSchema.parse(ticket);
   },
   async submit(payload) {

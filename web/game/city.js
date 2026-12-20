@@ -189,6 +189,7 @@ function tower() {
 }
 
 // 每次只经过一块灯牌，避开中间三条车道。
+const NIGHT_SIGNS = ["末班车已过", "就改一行", "全员在线", "明早上线", "咖啡续杯", "工位常亮"];
 function sign(scene) {
   const { c, w, h, m, horizon } = scene;
   const cycle = m / 84 + 0.64,
@@ -196,7 +197,7 @@ function sign(scene) {
     u = cycle - index;
   const slot = Math.floor(index / 2);
   const ad = CITY_ADS[slot % CITY_ADS.length];
-  const columns =
+  const columns = scene.r.overtime ? [NIGHT_SIGNS[index % NIGHT_SIGNS.length]] :
     index % 2
       ? SIGN_ADS[slot % SIGN_ADS.length]
       : [ad[Math.floor(slot / CITY_ADS.length) % ad.length]];
@@ -235,6 +236,10 @@ export function drawCity(scene) {
     to = STAGE_NEON[curStage];
   scene.glow = lerpHex(from[0], to[0], stageBlend);
   scene.accent = lerpHex(from[1], to[1], stageBlend);
+  if (scene.r.overtime) {
+    scene.glow = "#b68aff";
+    scene.accent = "#ff57bd";
+  }
   if (!scene.skyline) {
     scene.skyline = skyline(images.heroBg);
     scene.tower = tower();
@@ -250,6 +255,14 @@ export function drawCity(scene) {
   scene.cityWidth = width;
   c.drawImage(scene.skyline, left, horizon - height * 0.36, width, height);
   c.save();
+  if (scene.r.overtime) {
+    const night = c.createLinearGradient(0, 0, 0, horizon * 1.4);
+    night.addColorStop(0, "#180938bf");
+    night.addColorStop(0.72, "#86339666");
+    night.addColorStop(1, "#25104a55");
+    c.fillStyle = night;
+    c.fillRect(0, 0, w, h);
+  }
   c.fillStyle = scene.accent;
   c.globalCompositeOperation = "lighter";
   c.globalAlpha = 0.055;

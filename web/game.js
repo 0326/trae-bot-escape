@@ -1,3 +1,4 @@
+import { shift, shiftClock } from "./game/overtime.js";
 import { ART, SKIN_REGISTRY, CHARACTERS } from "./assets.js";
 import {
   GAME_CONFIG,
@@ -43,6 +44,7 @@ export function bootGame() {
   let saves = {
     fish: 0,
     chaseBest: 0,
+    overtimeBest: 0,
     sound: true,
     suit: 0,
     owns: [0],
@@ -215,7 +217,43 @@ export function bootGame() {
     renderHeroStage(0);
   }
   /* 入场费提示：余额不足时直接禁用「开始发布」 */
+  let overtime = false;
+  let unlocked = !window.__traeGame && saves.chaseBest >= Ride.goalMeters;
+  const logoTag = document.querySelector(".logoTag");
+  const logoSub = document.querySelector(".logoSub");
+  const classicTag = logoTag.textContent, classicSub = logoSub.textContent;
+  function selectMode(night) {
+    if (state !== "home") return;
+    if (night && !unlocked) return notice("完成经典发布 1000 米后解锁");
+    overtime = night;
+    reflectPlay();
+  }
+  $("classicMode").onclick = () => selectMode(false);
+  $("nightMode").onclick = () => selectMode(true);
+  function announceShift() {
+    if (!unlocked || !saves.shiftPending || state !== "home" || panel) return;
+    saves.shiftPending = false;
+    save();
+    popup("nightIntro", "恭喜解锁「无限加班」",
+      '<div class="termTag">// 老板 · 23:59</div>' +
+      '<p>发布成功了？正好，还有个小需求，明天早上要上线。</p>' +
+      '<p>每 100 米计 1 小时，无限续跑。<br>挑战个人纪录，冲击「加班卷王榜」！</p>' +
+      '<button class="gold mainBtn" id="acceptNight">被迫加班</button>' +
+      '<button class="plain" id="later">明天再说</button>');
+    $("acceptNight").onclick = () => { closePopup(); selectMode(true); };
+    $("later").onclick = closePopup;
+  }
   function reflectPlay() {
+    document.body.classList.toggle("nightMode", overtime);
+    $("nightMode").classList.toggle("locked", !unlocked);
+    $("nightMode").setAttribute("aria-pressed", String(overtime));
+    $("classicMode").setAttribute("aria-pressed", String(!overtime));
+    $("play").querySelector("span").textContent = overtime ? "开始加班" : "开始发布";
+    document.querySelector(".logoBadge").textContent = overtime ? "NIGHT SHIFT // ∞" : "RELEASE ADVENTURE // 1000M";
+    logoTag.textContent = overtime
+      ? (saves.overtimeBest ? "个人最佳 · " + saves.overtimeBest / 100 + " 小时" : "OVERTIME // 100 M = 1 H")
+      : classicTag;
+    logoSub.textContent = overtime ? "今晚不打烊，看看你能连续加班多久！" : classicSub;
     const btn = $("play");
     if (!btn) return;
     const cost = ECONOMY.runEntryCost,
@@ -224,7 +262,7 @@ export function bootGame() {
     btn.classList.toggle("short", short);
     btn.setAttribute(
       "aria-label",
-      short ? "T币不足，先签到领 T币" : "开始发布",
+      short ? "T币不足，先签到领 T币" : overtime ? "开始加班" : "开始发布",
     );
     const tag = $("playCost");
     if (tag) tag.textContent = short ? "T币不足" : cost + " T币";
@@ -262,6 +300,11 @@ export function bootGame() {
     if (!api || !(await isCloud())) return;
     try {
       const p = await api.profile();
+      if (Number.isFinite(p.overtimeBest)) saves.overtimeBest = p.overtimeBest;
+      if (p.best >= Ride.goalMeters) {
+        unlocked = true;
+        announceShift();
+      }
       if (Number.isFinite(p.wallet)) saves.wallet = p.wallet;
       if (Array.isArray(p.owned) && p.owned.length) saves.ownedChars = p.owned;
       /* 账号标记单独取：封禁/解封状态与管理员入口，取不到就保持默认（不阻塞档案同步） */
@@ -486,6 +529,7 @@ export function bootGame() {
     score,
     painter,
     getState: () => state,
+    isOvertime: () => overtime,
     setPanel: (v) => { panel = v; },
     setUiBackup: (v) => { uiBackup = v; },
     start: () => start(),
@@ -510,6 +554,7 @@ export function bootGame() {
   /* 大厅创建完成后再刷新首屏：reflect 会调用 lobby 提供的 renderHeroStage，
      提前调用会因暂时性死区报 "Cannot access before initialization"。 */
   reflect();
+  announceShift();
 
   /* 结算面板里的入账回执：先占位，拿到结果后填充 */
   function endGain(text) {
@@ -524,9 +569,9 @@ export function bootGame() {
   function submitScore() {
     const api = window.__traeGame;
     if (!run) return;
-    const distance = Math.min(Ride.goalMeters, Math.floor(run.progressMeters));
+    const distance = runDistance();
     const tokens = Math.floor(run.tokens);
-    const cleared = distance >= Ride.goalMeters;
+    const cleared = !run.overtime && distance >= Ride.goalMeters;
     const local = runReward(tokens, cleared);
     const ticket = runId;
     runId = null;
@@ -545,6 +590,8 @@ export function bootGame() {
     pendingScore = {
       api,
       ticket,
+      cleared,
+      overtime: run.overtime,
       distance,
       tokens,
       local,
@@ -579,7 +626,14 @@ export function bootGame() {
           return;
         }
         pendingScore = null;
-        runId = null;
+        if (pending.overtime && res.accepted && Number.isFinite(res.best)) {
+          saves.overtimeBest = res.best;
+          save();
+        }
+        if (pending.cleared && res.accepted) {
+          unlocked = true;
+          announceShift();
+        }
         if (typeof res.wallet === "number") {
           saves.wallet = res.wallet;
           save();
@@ -845,6 +899,11 @@ export function bootGame() {
         painter.burst("clear", 26);
         break;
       case "victory":
+        if (!unlocked) {
+          saves.shiftPending = true;
+          if (!window.__traeGame) unlocked = true;
+          save();
+        }
         lastCue = lastBanner = 0;
         score.run(false);
         break;
@@ -957,13 +1016,23 @@ export function bootGame() {
   function ui() {
     let t = run.clock,
       d = Math.min(Ride.goalMeters, Math.floor(run.progressMeters));
-    if (d !== lastDist) {
+    if (run.overtime) {
+      const seconds = Math.floor(run.progressMeters * 36);
+      if (seconds !== lastDist) {
+        lastDist = seconds;
+        const level = shift(run.progressMeters);
+        $("distance").firstElementChild.textContent = shiftClock(run.progressMeters);
+        $("meter").firstElementChild.style.transform = "scaleX(" + level.progress + ")";
+        $("stage").firstElementChild.textContent = level.title;
+        $("stage").lastElementChild.textContent = level.next ? "→ " + level.next + " 小时" : "∞";
+      }
+    } else if (d !== lastDist) {
       lastDist = d;
       $("distance").firstElementChild.textContent = d;
       $("meter").firstElementChild.style.transform =
         "scaleX(" + clamp(d / Ride.goalMeters) + ")";
     }
-    if (lastStage !== run.stage) {
+    if (!run.overtime && lastStage !== run.stage) {
       lastStage = run.stage;
       const [section, number, ...name] = Ride.stageLabel(lastStage).split(" ");
       $("stage").firstElementChild.textContent = section + " " + number;
@@ -1129,9 +1198,18 @@ export function bootGame() {
     )
       $("cue").hidden = true;
   }
+  function runDistance() {
+    const meters = Math.floor(run.progressMeters);
+    return run.overtime || run.victory ? meters : Math.min(meters, Ride.goalMeters - 1);
+  }
   function bank() {
     if (!run) return;
-    const dist = Math.min(Ride.goalMeters, Math.floor(run.progressMeters));
+    const dist = runDistance();
+    if (run.overtime) {
+      saves.overtimeBest = Math.max(saves.overtimeBest, dist);
+      save();
+      return;
+    }
     const rem = Math.floor(run.tokens);
     if (
       dist > saves.chaseBest ||
@@ -1256,7 +1334,7 @@ export function bootGame() {
         t: 0,
         cls: "cd-3",
         text: "3",
-        sub: "// SYNC_ENV · 同步发版环境",
+        sub: overtime ? "// NIGHT SHIFT · 夜班签到" : "// SYNC_ENV · 同步发版环境",
         sfx: "countdown",
         arg: 3,
       },
@@ -1280,7 +1358,7 @@ export function bootGame() {
         t: 2160,
         cls: "cd-go",
         text: "GO!",
-        sub: "// LAUNCH · 冲向 1000M！",
+        sub: overtime ? "// OVERTIME · 今晚不打烊！" : "// LAUNCH · 冲向 1000M！",
         sfx: "go",
         go: true,
       },
@@ -1328,7 +1406,7 @@ export function bootGame() {
         return null;
       }
       try {
-        const ticket = await api.startRun(char.id);
+        const ticket = await api.startRun(char.id, overtime);
         if (typeof ticket.wallet === "number") {
           saves.wallet = ticket.wallet;
           save();
@@ -1437,9 +1515,9 @@ export function bootGame() {
       return;
     }
     runId = ticket.runId;
-    run = new Ride(eventAt, Math.random, { char });
+    run = new Ride(eventAt, Math.random, { char, overtime });
     credited = 0;
-    before = saves.chaseBest;
+    before = overtime ? saves.overtimeBest : saves.chaseBest;
     lastBanner = 0;
     lastCue = 0;
     lastCount = -1;
@@ -1470,22 +1548,20 @@ export function bootGame() {
   function pausePanel() {
     popup(
       "pause",
-      "发布暂停",
+      overtime ? "加班暂停" : "发布暂停",
       '<div class="summary"><strong>' +
-        Math.min(Ride.goalMeters, Math.floor(run.progressMeters)) +
-        " / " +
-        Ride.goalMeters +
-        ' m</strong><span class="tokVal">' +
+        (overtime ? shiftClock(run.progressMeters) : Math.floor(run.progressMeters) + " / " + Ride.goalMeters + " m") +
+        '</strong><span class="tokVal">' +
         img("fish") +
         Math.ceil(run.tokens) +
         '</span></div><button id="continue" class="mainBtn gold">' +
         sym("start") +
-        '继续发布</button><div class="pair"><button id="toggle">' +
+        (overtime ? "继续加班" : "继续发布") + '</button><div class="pair"><button id="toggle">' +
         sym(saves.sound ? "on" : "off") +
         (saves.sound ? "声音开" : "声音关") +
         '</button><button id="guide">' +
         sym("how") +
-        '玩法</button></div><div class="pair"><button id="restart">重新发布</button><button id="endNow">放弃本次</button></div>',
+        '玩法</button></div><div class="pair"><button id="restart">' + (overtime ? "重新加班" : "重新发布") + '</button><button id="endNow">放弃本次</button></div>',
     );
     $("toggle").onclick = audioChange;
     $("guide").onclick = help;
@@ -1542,7 +1618,7 @@ export function bootGame() {
     $("revive").hidden = true;
     lastRevive = 0;
     hidePenalty();
-    const dist = Math.min(Ride.goalMeters, Math.floor(run.progressMeters));
+    const dist = runDistance();
     const remTok = Math.floor(run.tokens);
     const win = run.victory || run.reason === "clear";
     let best = dist > before;
@@ -1571,10 +1647,11 @@ export function bootGame() {
         " m</small></div>";
     popup(
       win ? "result victory" : "result",
-      text,
+      overtime ? "连续加班 " + dist / 100 + " 小时" : text,
       (win ? confettiHTML() : "") +
-        tag +
-        heroDist +
+        (overtime ? '<div class="termTag">' + shift(dist).title + ' · ' +
+          (!crash ? "主动下班" : run.reason === "token" ? "T币耗尽" : run.reason === "turn" ? "错过弯道" : "被 P0 BUG 追上") +
+          '</div><div class="endDist">' + shiftClock(run.progressMeters) + '</div>' : tag + heroDist) +
         '<div class="flavor">' +
         (best ? "新纪录 · " : "") +
         "伙伴 " +
@@ -1593,12 +1670,12 @@ export function bootGame() {
         "<b>" +
         run.record +
         "</b><span>最高连击</span></div><div>" +
-        img("trophy", "发布进度") +
+        img("trophy", overtime ? "个人最佳" : "发布进度") +
         "<b>" +
-        dist +
-        ' m</b><span>发布进度</span></div></div><div id="endGain" class="endGain">结算中…</div><button class="gold mainBtn" id="again">' +
+        (overtime ? saves.overtimeBest / 100 + " h</b><span>个人最佳" : dist + " m</b><span>发布进度") +
+        '</span></div></div><div id="endGain" class="endGain">结算中…</div><button class="gold mainBtn" id="again">' +
         sym("start") +
-        (win ? "再发一版" : "重新发布") +
+        (overtime ? "继续加班" : win ? "再发一版" : "重新发布") +
         '</button><button class="plain" id="back">返回主页</button>' +
         (sessionOnly ? "<p>当前浏览器未开启本地存档</p>" : ""),
     );
@@ -1626,6 +1703,7 @@ export function bootGame() {
     $("track").hidden = true;
     $("hud").hidden = true;
     comicIntro.startLobbyBgm();
+    announceShift();
     /* 回大厅时刷新账号标记：管理员解封后无需重开应用即可看到解封备注 */
     syncFlags();
   }

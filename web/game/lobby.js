@@ -35,7 +35,7 @@ export function createLobby(ctx) {
   } = ctx;
   function help() {
     soundClick();
-    popup("tips", "发布操作指南", guideHTML());
+    popup("tips", ctx.isOvertime() ? "无限加班指南" : "发布操作指南", guideHTML());
   }
   $("help").onclick = help;
   /* 操作指南正文：首次开局强制展示一次，帮助按钮也可随时再看 */
@@ -44,7 +44,7 @@ export function createLobby(ctx) {
       ? ["左右滑动", "上滑或轻点", "向下滑动"]
       : ["← →  或  A D", "↑  或  W", "↓  或  S"];
     return (
-      '<div class="termTag">// RELEASE_MANUAL · 1000M</div>' +
+      (ctx.isOvertime() ? '<div class="termTag">// NIGHT SHIFT · ∞</div>' : '<div class="termTag">// RELEASE_MANUAL · 1000M</div>') +
       '<div class="howgrid">' +
       [
         ["box", "绕开临时需求"],
@@ -85,7 +85,9 @@ export function createLobby(ctx) {
         ? "点右上角暂停键"
         : "按 <b>空格</b> 暂停 / 继续（P 或 Esc 同样可用）") +
       "，暂停期间不消耗 T币。</span></p>" +
-      '<p><span class="turnDemo">1K</span><span>冲刺上线最后一公里，到达 <b>1000m</b> 即视为发布成功！榜单按进度 → 剩余T币 → 上榜时间排序。</span></p></div>'
+      (ctx.isOvertime()
+        ? '<p><span class="turnDemo">∞</span><span>每 100 米折算为 1 小时，没有终点。加班卷王榜按时长、完美操作、剩余T币、上榜时间排序。</span></p></div>'
+        : '<p><span class="turnDemo">1K</span><span>冲刺上线最后一公里，到达 <b>1000m</b> 即视为发布成功！榜单按进度 → 剩余T币 → 上榜时间排序。</span></p></div>')
     );
   }
   /* 首次点「开始发布」：先看操作指南，确认后才真正入局；看过一次不再弹 */
@@ -93,9 +95,9 @@ export function createLobby(ctx) {
     soundClick();
     popup(
       "guide",
-      "发布操作指南",
+      ctx.isOvertime() ? "无限加班指南" : "发布操作指南",
       guideHTML() +
-        '<button class="gold mainBtn" id="guideGo">知道啦，开始发布</button>',
+        '<button class="gold mainBtn" id="guideGo">知道啦，开始' + (ctx.isOvertime() ? "加班" : "发布") + '</button>',
     );
     $("guideGo").onclick = () => {
       soundClick();
@@ -415,7 +417,7 @@ export function createLobby(ctx) {
     }
   })();
 
-  $("dress").onclick = openBoard;
+  $("dress").onclick = () => openBoard(ctx.isOvertime());
   $("admin").onclick = openAdmin;
 
   /* ===== 云端大神榜（替换原装扮系统） ===== */
@@ -449,24 +451,26 @@ export function createLobby(ctx) {
       img.onerror = () => img.remove();
     });
   }
+  let nightBoard = false;
   function boardMarkup() {
     return (
       '<div class="lbHead">' +
       '<div class="lbHeadTxt">' +
-      '<p class="lbKicker">// RELEASE_LEADERBOARD · TOP 100</p>' +
-      '<h2 id="dialogtitle" class="lbTitle">发布大神榜</h2>' +
-      '<p class="lbSub">进度优先 · 剩余T币 · 上榜时间</p>' +
+      '<p class="lbKicker">// LEADERBOARD · TOP 100</p>' +
+      '<h2 id="dialogtitle" class="lbTitle modeTabs"><button id="releaseBoard" aria-pressed="' + !nightBoard + '">发布大神榜</button><button id="nightBoard" aria-pressed="' + nightBoard + '">加班卷王榜</button></h2>' +
+      '<p class="lbSub">' + (nightBoard ? "时长 · 完美操作" : "进度优先") + ' · 剩余T币 · 上榜时间</p>' +
       "</div>" +
       '<div class="lbActions"><button class="soft" id="boardRefresh" type="button">刷新榜单</button></div>' +
       "</div>" +
       '<div class="lbSelf" id="boardSelf"><span class="lbTip">正在同步你的战绩…</span></div>' +
       '<div class="lbBoard">' +
-      '<div class="lbCols"><span>名次</span><span>玩家</span><span>发布进度</span><span>剩余</span></div>' +
+      '<div class="lbCols"><span>名次</span><span>玩家</span><span>' + (nightBoard ? "加班时长" : "发布进度") + '</span><span>剩余</span></div>' +
       '<ol class="lbRows" id="boardList"><li class="lbTip">正在读取云端排名…</li></ol>' +
       "</div>"
     );
   }
-  async function openBoard() {
+  async function openBoard(night = false) {
+    nightBoard = night;
     soundClick();
     setPanel("board");
     $("content").innerHTML = boardMarkup();
@@ -478,6 +482,8 @@ export function createLobby(ctx) {
     }
     if (document.activeElement?.tagName === "BUTTON")
       document.activeElement.blur();
+    $("releaseBoard").onclick = () => openBoard(false);
+    $("nightBoard").onclick = () => openBoard(true);
     await renderBoard();
   }
   /* 当前账号的排名与最好成绩卡片（替代原来的“已登录”标记） */
@@ -503,7 +509,7 @@ export function createLobby(ctx) {
         "<div><strong>" +
         safeName +
         "</strong><em>我的最佳战绩</em></div></div>" +
-        '<div class="lbSelfEmpty"><b>暂未上榜</b><span>完成一局发布即可进入大神榜</span></div>'
+        '<div class="lbSelfEmpty"><b>暂未上榜</b><span>' + (nightBoard ? "完成一局无限加班即可上榜" : "完成一局发布即可进入大神榜") + '</span></div>'
       );
     const inTop = rows.some((it) => it.me);
     return (
@@ -516,9 +522,9 @@ export function createLobby(ctx) {
       safeName +
       "</strong><em>我的最佳战绩</em></div></div>" +
       '<div class="lbSelfScore">' +
-      "<div><span>发布进度</span><b>" +
-      Math.floor(self.distance) +
-      "<small> m</small></b></div>" +
+      '<div><span>' + (nightBoard ? '加班时长' : '发布进度') + '</span><b>' +
+      (nightBoard ? (self.distance) / 100 : Math.floor(self.distance)) +
+      (nightBoard ? "<small> h</small>" : "<small> m</small>") + "</b></div>" +
       "<div><span>剩余T币</span><b>" +
       Math.floor(self.tokens) +
       "<small> T币</small></b></div>" +
@@ -544,11 +550,12 @@ export function createLobby(ctx) {
       runnerAvatar(it) +
       '<span class="lbNm">' +
       esc(it.nickname || "匿名工程师") +
+      (nightBoard ? " · " + (it.perfects || 0) + " 完美" : "") +
       (it.me ? '<i class="lbYou">我</i>' : "") +
       "</span></span>" +
       '<span class="lbDs">' +
-      Math.floor(it.distance || 0) +
-      "<small> m</small></span>" +
+      (nightBoard ? (it.distance || 0) / 100 : Math.floor(it.distance || 0)) +
+      (nightBoard ? "<small> h</small>" : "<small> m</small>") + "</span>" +
       '<span class="lbTk">' +
       Math.floor(it.tokens || 0) +
       "<small> T币</small></span></li>"
@@ -578,7 +585,8 @@ export function createLobby(ctx) {
     }
     try {
       const me = await api.me().catch(() => null);
-      const data = await api.leaderboard();
+      const data = await api.leaderboard(nightBoard);
+      if (list !== $("boardList")) return;
       const rows = (
         (Array.isArray(data) ? data : data && data.entries) || []
       ).slice(0, 100);

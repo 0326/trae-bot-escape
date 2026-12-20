@@ -1,0 +1,57 @@
+.modeTabs {
+  display: flex;
+  width: min(296px, 86vw);
+  padding: 3px;
+  gap: 3px;
+  background: #080e21ee;
+  border: 1px solid #54698c80;
+  clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);
+}
+.modeTabs button {
+  flex: 1;
+  padding: 0 4px;
+  height: 32px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #b8c5de;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.modeTabs button[aria-pressed=true] { background: #154452; color: #80fff2; }
+.modeTabs button:last-child[aria-pressed=true] { background: linear-gradient(110deg,#582b99,#94367a); color: white; }
+.modeTabs button:hover { color: white; }
+#nightMode::before { content: "∞ "; color: #f9bdff; }
+#nightMode.locked::before { content: "首通解锁 "; font-size: 10px; color: #dcafff; }
+#home .modeTabs { width: 100%; }
+.nightMode #home { background-color: #1d1134; }
+.nightMode .logoBadge, .nightMode #stage b { color: #f3bcff; }
+.nightMode #distance small, .nightMode #who { display: none; }
+.nightMode #meter i { background: linear-gradient(90deg,#a470ff,#ff93dd); }
+.nightMode #distance { color: #fff1ff; text-shadow: 0 0 16px #bc56ff; font-size: clamp(18px,5vmin,46px); }
+#dialog.nightIntro .frame {
+  background: radial-gradient(ellipse at top,#482368,#100d21 68%);
+  box-shadow: inset 0 0 0 1.5px #d775ff;
+  text-align: center;
+}
+.nightIntro .termTag { color: #ffbadd; }
+.nightIntro p { line-height: 1.7; color: #eaddff; margin: 18px auto; }
+.nightIntro .plain { display: block; margin: 12px auto 0; }
+@media (max-aspect-ratio: 1/1) {
+  #home .modeTabs { width: min(300px,86vw); }
+  #home .choices { gap: 7px; bottom: 2%; }
+  #home .heroStage { bottom: max(22vh,176px); }
+  .lbTitle.modeTabs { width: min(242px,73vw); }
+}
+@media (max-height:740px) {
+  #home .choices { gap: 6px; }
+  .modeTabs button { height: 27px; font-size: 12px; }
+}
+@media (max-height:740px) and (max-aspect-ratio: 1/1) {
+  #home .heroStage { bottom: 154px; }
+}
+
+.lbTitle.modeTabs { -webkit-text-fill-color: currentColor; }
+#dialog.nightIntro .frame::before { background: linear-gradient(90deg,#955efa,#ff7ed3); }
+.nightMode #home .heroBay { filter: hue-rotate(96deg); }
+.nightMode #home .heroFigureWrap { filter: hue-rotate(-96deg); }

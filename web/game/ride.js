@@ -1,3 +1,4 @@
+import { shift } from "./overtime.js";
 import { CHARACTERS } from "../assets.js";
 import { GAME_CONFIG, ECONOMY } from "../../shared/config.js";
 import { clamp } from "./constants.js";
@@ -59,6 +60,7 @@ export class Ride {
     this.emit = signal;
     this.rand = random;
     /* 角色被动：速度倍率、Token 消耗倍率与复活次数在开局时确定 */
+    this.overtime = !!options.overtime;
     this.char = options.char || CHARACTERS[0];
     this.speedMultiplier = Math.max(0.25, this.char.speedMultiplier || 1);
     this.tokenDrainMultiplier = Math.max(
@@ -277,8 +279,8 @@ export class Ride {
     const r = this.rand;
     /* 终点冲刺直道：发布进度进入最后 50m 后不再生成障碍与弯道，只铺金币 */
     const inFinishZone =
-      this.finishAnnounced ||
-      this.progressMeters >= Ride.goalMeters - Ride.finishZoneMeters;
+      !this.overtime && (this.finishAnnounced ||
+      this.progressMeters >= Ride.goalMeters - Ride.finishZoneMeters);
     while (this.next < this.meters + 172) {
       if (inFinishZone) {
         this.next += 24;
@@ -592,7 +594,12 @@ export class Ride {
       Ride.baseProgressSpeed *
       Math.pow(GAME_CONFIG.progressAccel, curStage) *
       this.speedMultiplier;
+    const priorHour = Math.floor(this.progressMeters / 100);
     this.progressMeters += progressSpeed * dt;
+    if (this.overtime && Math.floor(this.progressMeters / 100) > priorHour) {
+      const { at, title } = shift(this.progressMeters);
+      if (at > priorHour) this.emit("stage", at + " 小时 · " + title);
+    }
     const nextStage = Math.min(
       Ride.stageCount - 1,
       Math.floor(this.progressMeters / Ride.stageMeters),
@@ -602,7 +609,7 @@ export class Ride {
       this.tier = nextStage;
       this.speedTier = Math.pow(GAME_CONFIG.visualAccel, nextStage);
       this.pace = this.speedMultiplier * this.speedTier;
-      this.emit(
+      if (!this.overtime) this.emit(
         "stage",
         Ride.stageLabel(nextStage) +
           " · 推进 ×" +
@@ -630,7 +637,7 @@ export class Ride {
       return;
     }
     /* 发布最后一公里：发布进度到达 1000m 视为发布成功 */
-    if (this.progressMeters >= Ride.goalMeters) {
+    if (!this.overtime && this.progressMeters >= Ride.goalMeters) {
       this.progressMeters = Ride.goalMeters;
       this.reason = "clear";
       this.victory = true;
@@ -646,7 +653,7 @@ export class Ride {
     if (this.reason) return;
     /* 进入终点冲刺段：清掉前方障碍与弯道，切直线赛道并提示终点站 */
     if (
-      !this.finishAnnounced &&
+      !this.overtime && !this.finishAnnounced &&
       this.progressMeters >= Ride.goalMeters - Ride.finishZoneMeters
     ) {
       this.finishAnnounced = true;
