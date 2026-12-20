@@ -829,7 +829,7 @@ export function bootGame() {
     $("tokenPill")?.classList.remove("jolt");
   }
   function eventAt(name, o) {
-    if (name !== "end") score.play(name, o);
+    if (name !== "end") score.play(name === "rail-impact" ? "hit" : name, o);
     switch (name) {
       case "catch":
         painter.burst("catch", 5, clamp((o.lane - run.x) * 0.36, -0.34, 0.34));
@@ -971,10 +971,16 @@ export function bootGame() {
         lastCue = lastBanner = 0;
         score.run(false);
         break;
+      case "rail-impact":
+        lastCue = 0;
+        banner("撞破护栏！", 0.8);
+        painter.triggerFlash("#ffdf80", 0.16);
+        if (!painter.reduce) hitstop = Math.max(hitstop, 0.065);
+        break;
       case "caught":
         lastCue = lastBanner = 0;
         score.run(false);
-        painter.burst("hit", 26);
+        if (o !== "turn") painter.burst("hit", 26);
         break;
       case "end":
         if (run.victory) celebrate();
@@ -990,7 +996,7 @@ export function bootGame() {
       why === "token"
         ? "T币耗尽"
         : why === "turn"
-          ? "偏离发布通道"
+          ? "转弯失误，飞出赛道"
           : "被 P0 BUG 追上";
     popup(
       "revive",
@@ -1756,7 +1762,7 @@ export function bootGame() {
         ? run.reason === "token"
           ? "T币耗尽！发布中断"
           : run.reason === "turn"
-            ? "偏离发布通道！"
+            ? "转弯失误，飞出赛道！"
             : "触发 P0 BUG，发布失败"
         : "本次发布";
     const tag = win

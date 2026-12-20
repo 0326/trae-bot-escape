@@ -140,7 +140,8 @@
         letter-spacing: .05em;
       }
       #chargeBar {
-        --step: calc(100% / 7);
+        --step: 10%;
+        mask-image: repeating-linear-gradient(90deg, #000 0 calc(var(--step) - 2px), transparent 0 var(--step));
         margin: 7px 0;
       }
       .chargeText {

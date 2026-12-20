@@ -198,6 +198,32 @@ export function createShare(ctx) {
       };
   }
 
+  function setShareBtnLoading(kind, busy) {
+    const btn = $(kind === "lobby" ? "share" : "shareResult");
+    if (!btn) return;
+    btn.classList.toggle("is-loading", busy);
+    if (busy) {
+      btn.setAttribute("aria-busy", "true");
+    } else {
+      btn.removeAttribute("aria-busy");
+    }
+  }
+
+  function loadingMarkup(kind) {
+    const tip = kind === "lobby" ? "正在生成专属发布名片…" : "正在生成本局战报分享…";
+    return (
+      '<div class="shareLoading" role="status" aria-live="polite">' +
+      '<div class="shareSpinner" aria-hidden="true"></div>' +
+      '<p class="shareLoadingText">' + tip + "</p>" +
+      '<div class="shareSkeleton" aria-hidden="true">' +
+      '<span class="skBadge"></span>' +
+      '<span class="skHero"></span>' +
+      '<div class="skGrid"><i></i><i></i><i></i></div>' +
+      "</div>" +
+      "</div>"
+    );
+  }
+
   async function openShare(kind, runId) {
     const api = window.__traeGame;
     if (!api || typeof api.share !== "function") {
@@ -212,11 +238,12 @@ export function createShare(ctx) {
       if (ctx.restore) ctx.restore();
       else closePopup();
     };
+    setShareBtnLoading(kind, true);
     setPanel("share");
     popup(
       "share",
       kind === "lobby" ? "分享我的发布名片" : "分享战报",
-      '<p class="shareLoading">正在生成分享…</p>',
+      loadingMarkup(kind),
     );
     try {
       const result = await api.share(kind, runId);
@@ -249,6 +276,8 @@ export function createShare(ctx) {
       if (!alive()) return;
       leave();
       notice("分享生成失败：" + (ctx.shortError ? ctx.shortError(err) : err));
+    } finally {
+      if (mine === requestSeq) setShareBtnLoading(kind, false);
     }
   }
 

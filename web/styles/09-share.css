@@ -2,11 +2,104 @@
 #dialog.share .frame {
   text-align: left;
 }
+/* 大厅分享按钮请求中的旋转加载态 */
+#share.is-loading {
+  position: relative;
+  pointer-events: none;
+  border-color: rgba(0, 240, 255, 0.72);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+}
+#share.is-loading svg {
+  opacity: 0.22;
+}
+#share.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 240, 255, 0.22);
+  border-top-color: #00f0ff;
+  animation: shareSpin 0.72s linear infinite;
+}
 .shareLoading {
-  padding: 26px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 0 8px;
   text-align: center;
-  color: var(--dim, #93a4bd);
+}
+.shareSpinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid rgba(0, 240, 255, 0.2);
+  border-top-color: #00f0ff;
+  border-right-color: #ff57bd;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.28);
+  animation: shareSpin 0.78s linear infinite;
+}
+.shareLoadingText {
+  margin: 0;
+  color: #bceeff;
   font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.shareSkeleton {
+  width: 100%;
+  margin-top: 4px;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(13, 27, 46, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.shareSkeleton span,
+.shareSkeleton i {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 20%,
+    rgba(0, 240, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.05) 80%
+  );
+  background-size: 220% 100%;
+  animation: shareShimmer 1.25s ease-in-out infinite;
+}
+.shareSkeleton .skBadge {
+  width: 38%;
+  height: 18px;
+  border-radius: 999px;
+}
+.shareSkeleton .skHero {
+  width: 54%;
+  height: 38px;
+}
+.shareSkeleton .skGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.shareSkeleton .skGrid i {
+  height: 46px;
+  border-radius: 12px;
+}
+@keyframes shareSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes shareShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 .shareCard {
   position: relative;

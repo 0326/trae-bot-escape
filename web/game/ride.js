@@ -30,9 +30,13 @@ export class Ride {
   static stageCount = GAME_CONFIG.stageCount;
   static baseProgressSpeed = GAME_CONFIG.baseProgressSpeed;
   static stretch = 334;
-  static goal = 28;
+  static goal = 35;
   static glide = 2.65;
+  static impactTime = 0.19;
+  static fallTime = 1.04;
   static radius = 9.6;
+  static laneWidth = 3.36;
+  static railLane = 1.621;
   static arcLength = (Math.PI / 2) * Ride.radius;
   static areas = [
     "代码提交",
@@ -137,6 +141,7 @@ export class Ride {
       previous: null,
       recovery: 0,
       awaiting: 0,
+      turnFall: null,
     });
     this.intro();
     this.populate();
@@ -149,7 +154,7 @@ export class Ride {
   }
   get prompt() {
     const c = this.corner;
-    return !!c && !c.started && c.z - this.meters <= c.lead;
+    return !this.turnFall && !!c && !c.started && c.z - this.meters <= c.lead;
   }
   get threat() {
     return Math.max(0, Math.min(1, (7.3 - this.gap) / 5.8));
@@ -318,7 +323,7 @@ export class Ride {
     this.items.sort((a, b) => a.z - b.z);
   }
   act(action) {
-    if (this.stop || this.reason) return;
+    if (this.stop || this.reason || this.turnFall || this.awaiting) return;
     if (action === "left" || action === "right") {
       const sign = action === "left" ? -1 : 1;
       if (this.prompt) {
@@ -485,6 +490,12 @@ export class Ride {
   /** 付费复活成功：回满追击距离、补给 Token 并给一层护盾 */
   revive() {
     if (!this.awaiting) return;
+    if (this.awaiting === "turn") {
+      this.turnFall = null;
+      this.corner.taken = true;
+      this.corner.perfect = false;
+      this.caught = 0;
+    }
     this.awaiting = 0;
     this.gap = 6.3;
     this.tokens = Math.max(this.tokens, Ride.reviveTokens);
@@ -525,7 +536,18 @@ export class Ride {
         c.grace += dt;
         if (c.grace < 0.204) return;
         if (!this.shield) {
-          this.lose("turn");
+          // 入弯切线与外护栏圆弧的交点。转向只决定撞断哪一侧护栏。
+          const radius = Ride.radius + Ride.railLane * Ride.laneWidth;
+          const offset = Ride.radius - c.dir * this.x * Ride.laneWidth;
+          this.turnFall = {
+            railSide: -c.dir,
+            railDistance: Ride.radius * Math.acos(offset / radius),
+            depth: Math.sqrt(radius * radius - offset * offset),
+            elapsed: 0,
+          };
+          this.glide = 0;
+          this.surge = 0;
+          this.lean = 0;
           return;
         }
         this.shield = false;
@@ -570,6 +592,21 @@ export class Ride {
       "pursuit",
     ])
       this[key] = Math.max(0, this[key] - dt);
+    // 失误已经判定，演出期间冻结距离、T币和障碍，撞击只触发一次。
+    if (this.turnFall && !this.reason) {
+      const fall = this.turnFall;
+      const prior = fall.elapsed;
+      fall.elapsed += dt;
+      if (prior < Ride.impactTime && fall.elapsed >= Ride.impactTime) {
+        this.shake = 0.52;
+        this.bump = 0.32;
+        this.emit("rail-impact");
+      }
+      if (fall.elapsed < Ride.fallTime) return;
+      this.caught = 1;
+      this.lose("turn");
+      if (this.awaiting) return;
+    }
     if (this.reason) {
       this.caught = Math.min(1, this.caught + dt * 1.17);
       this.speed *= Math.exp(-dt * 8);
@@ -650,7 +687,7 @@ export class Ride {
     this.step += dt * (this.air ? 1.17 : this.speed * 0.081);
     if (this.meters + 126 > this.next) this.populate();
     this.turn(dt);
-    if (this.reason) return;
+    if (this.reason || this.turnFall) return;
     /* 进入终点冲刺段：清掉前方障碍与弯道，切直线赛道并提示终点站 */
     if (
       !this.overtime && !this.finishAnnounced &&

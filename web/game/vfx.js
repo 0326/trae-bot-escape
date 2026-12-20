@@ -348,7 +348,7 @@ class SceneVfxMethods {
       this.floats = this.floats.filter((f) => f.life < f.duration);
     }
     /* 赛博霓虹斜落雨丝（与湿滑路面倒影呼应，随速度与压弯倾斜） */
-    if (!this.reduce && this.rain.length) {
+    if (!this.reduce && !r.overtime && this.rain.length) {
       const slant = -this.bank * 0.45 - 0.14;
       const spdScale = 1 + clamp((r.speed - 16) / 22) * 1.15;
       const rCols = [

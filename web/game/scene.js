@@ -78,6 +78,10 @@ export class Scene {
     this.asphalt.addColorStop(0.19, "#102d44");
     this.asphalt.addColorStop(0.48, "#0c1c32");
     this.asphalt.addColorStop(1, "#040b19");
+    this.nightDeck = this.c.createLinearGradient(0, h * 0.31, 0, h);
+    this.nightDeck.addColorStop(0, "#833665");
+    this.nightDeck.addColorStop(0.35, "#311744");
+    this.nightDeck.addColorStop(1, "#100922");
     this.mist = this.c.createLinearGradient(0, h * 0.3, 0, h * 0.43);
     this.mist.addColorStop(0, "#8fcce3");
     this.mist.addColorStop(0.35, "#78b8d9ce");
@@ -310,14 +314,15 @@ export class Scene {
       mask.lineTo(q.x, q.y);
       mask.lineTo(p.x, p.y);
       mask.closePath();
-      this.quad(this.asphalt, a.x, a.y, b.x, b.y, q.x, q.y, p.x, p.y);
+      this.quad(r.overtime ? this.nightDeck : this.asphalt, a.x, a.y, b.x, b.y, q.x, q.y, p.x, p.y);
       const segment = n & 3;
       this.line(
         p.x,
         p.y,
         q.x,
         q.y,
-        segment === 0 ? "#030918cf" : "#12253c60",
+        r.overtime ? (segment === 0 ? "#ff9c7980" : "#df77ff33")
+          : segment === 0 ? "#030918cf" : "#12253c60",
         segment === 0 ? Math.max(0.7, p.v * 0.018) : 0.65,
       );
       if (!segment && d < 35)
@@ -431,6 +436,7 @@ export class Scene {
   turnSign(bend, d) {
     /* 全息赛博转向投影牌（替换原木质黄牌） */
     let { c } = this;
+    if (!this.reduce && this.r.turnFall?.elapsed >= Ride.impactTime && Math.abs(d - this.r.turnFall.railDistance) < 2.48) return;
     let p = this.point(d, -bend.dir * 1.664);
     const v = p.v;
     if (p.x < -v || p.x > this.w + v || p.y > this.h + v) return;
@@ -475,8 +481,10 @@ export class Scene {
     }
     const g = this.c;
     for (let side of [-1, 1]) {
-      const a = this.point(d, side * 1.621),
-        b = this.point(d + 4.96, side * 1.621);
+      if (!this.reduce && this.r.turnFall?.railSide === side &&
+          this.r.turnFall.elapsed >= Ride.impactTime && d <= this.r.turnFall.railDistance && d + 4.96 > this.r.turnFall.railDistance) continue;
+      const a = this.point(d, side * Ride.railLane),
+        b = this.point(d + 4.96, side * Ride.railLane);
       if (
         Math.max(a.x, b.x) < -a.v ||
         Math.min(a.x, b.x) > this.w + a.v ||
@@ -845,6 +853,48 @@ export class Scene {
     }
     c.restore();
   }
+  // 保持入弯时的车道，向消失点推进。越过护栏后继续前飞并受重力下落。
+  fallingRider() {
+    const { c, w, h, r, riderSize: size } = this;
+    const { depth, railDistance, railSide, elapsed } = r.turnFall;
+    const edge = this.point(railDistance, railSide * Ride.railLane);
+    const x = edge.x, y = edge.y - edge.v * 0.85;
+    const t = clamp((elapsed - Ride.impactTime) / (Ride.fallTime - Ride.impactTime));
+    const approach = clamp(elapsed / Ride.impactTime);
+    const scale = this.eye / (this.eye + depth * approach + 27 * t);
+    const ox = this.rx, oy = this.ry - size * 0.44;
+    const cx = w / 2 + (ox - w / 2) * scale;
+    const impactScale = this.eye / (this.eye + depth);
+    const cy = t === 0
+      ? lerp(oy, y, (1 - scale) / (1 - impactScale))
+      : this.horizon + ((y - this.horizon) / impactScale + h * (2.6 * t * t - 1.38 * t)) * scale;
+    c.save();
+    c.translate(cx, cy);
+    c.rotate(0.32 * Math.sin(t * Math.PI * 2));
+    c.scale(scale, scale);
+    c.translate(-ox, -oy);
+    this.rider();
+    c.restore();
+    if (elapsed < Ride.impactTime) return;
+    c.save();
+    c.globalCompositeOperation = "lighter";
+    const flash = clamp(1 - t * 5);
+    light(c, x, y, size * 1.3, size * 0.9, "#ff6628", flash);
+    light(c, x, y, size, size * 0.08, "#fff7b6", flash);
+    // 碎片按撞击后的时间求位置，画质变化不会改变轨迹。
+    const spread = size * Math.min(1, t * 3.6);
+    c.globalAlpha = clamp(1 - t * 1.6);
+    for (let i = 0; i < 36 * this.quality.density; i++) {
+      const a = i * 2.4;
+      const dx = Math.cos(a) * (0.45 + (i % 7) / 7);
+      const dy = Math.sin(a) * 0.86 - 0.47;
+      const px = x + dx * spread;
+      const py = y + dy * spread + t * t * size * 3.4;
+      this.line(px, py, px + dx * size * 0.14, py + dy * size * 0.14,
+        ["#ff733e", "#fff6b0", "#fff", "#ff356e"][i % 4], Math.max(1, size * 0.014));
+    }
+    c.restore();
+  }
   rider() {
     const { c, r, t, rx: x, deckY: y, unit: v, ry } = this;
     const cfg = getSkinConfig(this.skin);
@@ -862,7 +912,7 @@ export class Scene {
     /* 地面接触影 + 赛博底盘反光 */
     const shadowScale =
       motion === "aircraft" ? 0.68 : motion === "tank" ? 1.06 : 0.78;
-    this.pic(
+    if (!r.turnFall) this.pic(
       this.shadow,
       x + 0.015 * sc,
       y,
@@ -878,7 +928,7 @@ export class Scene {
       glow,
       (0.22 + r.fold * 0.2) * clamp(1 - a),
     );
-    this.wake(motion, glow, sc);
+    if (!r.turnFall) this.wake(motion, glow, sc);
     if (char.id === "claude" && !this.reduce) {
       c.save();
       c.globalCompositeOperation = "lighter";
@@ -1333,11 +1383,15 @@ export class Scene {
       c.translate(-w / 2, -h / 2);
     }
     drawCity(this);
+    const falling = r.turnFall && !this.reduce;
+    // 越过最高点后由桥面和外侧护栏遮挡，避免落回路面的错觉。
+    const behindDeck = falling && r.turnFall.elapsed > Ride.impactTime + 0.45;
+    if (behindDeck) this.fallingRider();
     this.deck();
     if (r.victory && !this.reduce) this.finishGate(r.finishTime ?? 0);
     let n = Math.floor(m / 4.96) + 23;
     let i = r.items.length - 1,
-      drawn = false;
+      drawn = !!falling;
     while (n * 4.96 > m - 10) {
       let d = n * 4.96 - m;
       while (i >= 0 && r.items[i].z >= m + d) {
@@ -1394,8 +1448,9 @@ export class Scene {
       this.object(o, z, this.point(z, o.lane));
       c.globalAlpha = 1;
     }
+    if (falling && !behindDeck) this.fallingRider();
     this.effects(dt);
-    if (!r.victory) this.pursuit();
+    if (!r.victory && !r.turnFall) this.pursuit();
     c.restore();
     if (!r.victory && (r.danger > 0.09 || r.reason)) {
       const intensity =

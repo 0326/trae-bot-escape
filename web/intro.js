@@ -20,22 +20,22 @@ const ROLL_CALL = [
 
 const charMap = new Map(CHARACTERS.map((c) => [c.id, c]));
 
-/* 严格对齐 intro-bgm.mp3 (118.9 BPM, 2拍=1.009s) 的关键节拍时间轴（秒） */
+/* 严格对齐裁剪后 intro-bgm.mp3 (21.00s, 118.9 BPM, 2拍=1.009s) 的关键节拍时间轴（秒）
+   注：第一幕 alert 停在点击“接受召唤”之前，点击后立刻从 t=0 进入 summon 并同步启动 BGM */
 const CUE_TIMELINE = [
-  { at: 0.0, type: 'alert' },
-  { at: 1.5, type: 'summon' },
-  { at: 4.0, type: 'roll', index: 0 },
-  { at: 5.01, type: 'roll', index: 1 },
-  { at: 6.02, type: 'roll', index: 2 },
-  { at: 7.03, type: 'roll', index: 3 },
-  { at: 8.04, type: 'roll', index: 4 },
-  { at: 9.05, type: 'roll', index: 5 },
-  { at: 10.06, type: 'roll', index: 6 },
-  { at: 12.07, type: 'battle' },
-  { at: 16.16, type: 'boss' },
-  { at: 19.71, type: 'poster' },
+  { at: 0.0, type: 'summon' },
+  { at: 2.5, type: 'roll', index: 0 },
+  { at: 3.51, type: 'roll', index: 1 },
+  { at: 4.52, type: 'roll', index: 2 },
+  { at: 5.53, type: 'roll', index: 3 },
+  { at: 6.54, type: 'roll', index: 4 },
+  { at: 7.55, type: 'roll', index: 5 },
+  { at: 8.56, type: 'roll', index: 6 },
+  { at: 10.57, type: 'battle' },
+  { at: 14.66, type: 'boss' },
+  { at: 18.21, type: 'poster' },
 ];
-const TOTAL_SEC = 22.65;
+const TOTAL_SEC = 21.0;
 
 /** 预加载开场关键帧图片与 7 格漫画墙角色立绘 */
 function preloadImages() {
@@ -51,8 +51,38 @@ function preloadImages() {
   }
 }
 
+/** 检测 MP3 编码首尾空白帧，返回精确的无缝循环起止时间（秒） */
+function detectLoopBounds(buffer) {
+  const sr = buffer.sampleRate;
+  const ch0 = buffer.getChannelData(0);
+  const len = ch0.length;
+  const threshold = 0.002;
+  const maxLead = Math.min(len, Math.floor(sr * 0.08));
+  const maxTrail = Math.min(len, Math.floor(sr * 0.08));
+  let startSample = 0;
+  for (let i = 0; i < maxLead; i++) {
+    if (Math.abs(ch0[i]) > threshold) {
+      startSample = i;
+      break;
+    }
+  }
+  let endSample = len;
+  for (let i = len - 1; i >= len - maxTrail; i--) {
+    if (Math.abs(ch0[i]) > threshold) {
+      endSample = i + 1;
+      break;
+    }
+  }
+  const loopStart = startSample / sr;
+  const loopEnd = endSample / sr;
+  if (loopEnd - loopStart < 1.0) {
+    return { loopStart: 0, loopEnd: buffer.duration };
+  }
+  return { loopStart, loopEnd };
+}
+
 /**
- * 漫画分镜高燃开场控制器（音频节拍精准同步 + 1/7 累积漫画格 + 终极融合海报与大厅 BGM 循环）
+ * 漫画分镜高燃开场控制器（音频节拍精准同步 + 1/7 累积漫画格 + 终极融合海报与无缝 BGM 循环）
  */
 export function createComicIntro(options = {}) {
   const root = document.getElementById('comicIntro');
@@ -93,6 +123,20 @@ export function createComicIntro(options = {}) {
   let waitingAccept = false;
   let bgm = null;
   let voice = null;
+  /* Web Audio 无缝循环引擎：消除 MP3 编码帧间隙，确保循环衔接自然无断音 */
+  let bgmCtx = null;
+  let bgmGain = null;
+  let bgmBuffer = null;
+  let bgmLoopStart = 0;
+  let bgmLoopEnd = TOTAL_SEC;
+  let bgmSource = null;
+  let bgmWebPlaying = false;
+  let bgmWebStartCtxTime = 0;
+  let bgmWebStartOffset = 0;
+  let bgmPausedOffset = 0;
+  let bgmLoading = null;
+  let destroyed = false;
+
   let startTs = 0;
   let rafId = 0;
   let nextCueIdx = 0;
@@ -136,9 +180,10 @@ export function createComicIntro(options = {}) {
         startLobbyBgm();
         return;
       }
+      if (waitingAccept) return;
       const elapsedSec = Math.max(0, (performance.now() - startTs) / 1000);
       tryPlayBgm(elapsedSec);
-      if (elapsedSec >= 1.4 && elapsedSec <= 3.9) {
+      if (elapsedSec <= 2.4) {
         voiceFired = false;
         tryPlayVoice();
       }
@@ -155,8 +200,7 @@ export function createComicIntro(options = {}) {
 
   function handleAudioBlocked() {
     armGestureAudio();
-    /* 开场用“接受召唤”作为主要引导，底部解锁条不再抢戏 */
-    if (playing && isSoundEnabled() && acceptBtn) acceptBtn.hidden = false;
+    if (playing && waitingAccept && isSoundEnabled() && acceptBtn) acceptBtn.hidden = false;
   }
 
   function onKeyDown(e) {
@@ -178,8 +222,53 @@ export function createComicIntro(options = {}) {
     }
   }
 
+  function getBgmTime() {
+    const loopDur = Math.max(1, bgmLoopEnd - bgmLoopStart);
+    if (bgmWebPlaying && bgmCtx && bgmCtx.state === 'running') {
+      const raw = bgmWebStartOffset + Math.max(0, bgmCtx.currentTime - bgmWebStartCtxTime);
+      return ((raw % loopDur) + loopDur) % loopDur;
+    }
+    if (bgm && !bgm.paused && !bgm.ended) {
+      return bgm.currentTime;
+    }
+    return -1;
+  }
+
+  function isBgmActive() {
+    if (bgmWebPlaying && bgmCtx && bgmCtx.state === 'running') return true;
+    return !!(bgm && !bgm.paused && !bgm.ended);
+  }
+
+  function stopWebBgmSource() {
+    if (bgmSource) {
+      try {
+        bgmSource.stop();
+        bgmSource.disconnect();
+      } catch {
+        // ignore
+      }
+      bgmSource = null;
+    }
+    bgmWebPlaying = false;
+  }
+
+  function pauseBgm() {
+    const cur = getBgmTime();
+    if (cur >= 0) bgmPausedOffset = cur;
+    stopWebBgmSource();
+    if (bgm) {
+      try {
+        bgm.pause();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   function stopBgm() {
     stopVoice();
+    bgmPausedOffset = 0;
+    stopWebBgmSource();
     if (bgm) {
       try {
         bgm.pause();
@@ -192,8 +281,10 @@ export function createComicIntro(options = {}) {
 
   /** 页面关闭时彻底销毁音频元素，避免多页面重复播放 */
   function destroy() {
+    destroyed = true;
     playing = false;
     waitingEnter = false;
+    waitingAccept = false;
     disarmGestureAudio();
     window.removeEventListener('keydown', onKeyDown);
     if (rafId) {
@@ -201,6 +292,16 @@ export function createComicIntro(options = {}) {
       rafId = 0;
     }
     stopBgm();
+    if (bgmCtx) {
+      try {
+        bgmCtx.close();
+      } catch {
+        // ignore
+      }
+      bgmCtx = null;
+      bgmGain = null;
+      bgmBuffer = null;
+    }
     if (bgm) {
       try {
         bgm.src = '';
@@ -235,6 +336,91 @@ export function createComicIntro(options = {}) {
     root.classList.add('shake');
   }
 
+  function ensureWebCtx() {
+    if (bgmCtx) return bgmCtx;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    try {
+      bgmCtx = new AudioCtx();
+      bgmGain = bgmCtx.createGain();
+      bgmGain.gain.value = 0.78;
+      bgmGain.connect(bgmCtx.destination);
+      return bgmCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function startWebBgmAt(offsetSec) {
+    if (destroyed || !isSoundEnabled() || !bgmBuffer) return false;
+    const ctx = ensureWebCtx();
+    if (!ctx || !bgmGain) return false;
+    const loopDur = Math.max(1, bgmLoopEnd - bgmLoopStart);
+    const normOffset = ((offsetSec % loopDur) + loopDur) % loopDur;
+
+    const launch = () => {
+      if (destroyed || !isSoundEnabled() || !bgmBuffer || !bgmCtx || !bgmGain) return;
+      if (bgm && !bgm.paused) {
+        try {
+          bgm.pause();
+        } catch {
+          // ignore
+        }
+      }
+      stopWebBgmSource();
+      const src = bgmCtx.createBufferSource();
+      src.buffer = bgmBuffer;
+      src.loop = true;
+      src.loopStart = bgmLoopStart;
+      src.loopEnd = bgmLoopEnd;
+      src.connect(bgmGain);
+      bgmSource = src;
+      bgmWebStartCtxTime = bgmCtx.currentTime;
+      bgmWebStartOffset = normOffset;
+      bgmWebPlaying = true;
+      src.start(0, bgmLoopStart + normOffset);
+      disarmGestureAudio();
+      if (unmuteBtn) unmuteBtn.hidden = true;
+      if (acceptBtn) acceptBtn.hidden = true;
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx
+        .resume()
+        .then(() => {
+          if (ctx.state === 'running') launch();
+          else handleAudioBlocked();
+        })
+        .catch(() => handleAudioBlocked());
+      return true;
+    }
+    launch();
+    return true;
+  }
+
+  function preloadBgmBuffer() {
+    if (bgmBuffer || bgmLoading || destroyed) return;
+    const ctx = ensureWebCtx();
+    if (!ctx || typeof fetch !== 'function') return;
+    bgmLoading = fetch(BGM_URL)
+      .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error('fetch failed'))))
+      .then((buf) => ctx.decodeAudioData(buf))
+      .then((decoded) => {
+        if (destroyed) return;
+        bgmBuffer = decoded;
+        const bounds = detectLoopBounds(decoded);
+        bgmLoopStart = bounds.loopStart;
+        bgmLoopEnd = bounds.loopEnd;
+        /* 若兜底的 <audio> 正在播放，解码完成后平滑切换到 Web Audio 实现 0ms 无缝循环 */
+        if (bgm && !bgm.paused && isSoundEnabled() && !waitingAccept) {
+          startWebBgmAt(bgm.currentTime);
+        }
+      })
+      .catch(() => {
+        bgmLoading = null;
+      });
+  }
+
   function ensureAudio() {
     if (!bgm) {
       bgm = new Audio(BGM_URL);
@@ -247,16 +433,17 @@ export function createComicIntro(options = {}) {
       voice.preload = 'auto';
       voice.volume = 1.0;
     }
+    preloadBgmBuffer();
   }
 
   function tryPlayBgm(offsetSec) {
     if (!isSoundEnabled()) return;
     ensureAudio();
+    const targetOffset = typeof offsetSec === 'number' ? Math.max(0, offsetSec) : bgmPausedOffset;
+    if (bgmBuffer && startWebBgmAt(targetOffset)) return;
     bgm.loop = true;
     try {
-      if (typeof offsetSec === 'number') {
-        bgm.currentTime = Math.max(0, offsetSec);
-      }
+      bgm.currentTime = targetOffset % TOTAL_SEC;
       const p = bgm.play();
       if (p && typeof p.then === 'function') {
         p.then(() => {
@@ -275,8 +462,8 @@ export function createComicIntro(options = {}) {
   function startLobbyBgm() {
     if (!isSoundEnabled()) return;
     ensureAudio();
-    if (bgm.paused) {
-      tryPlayBgm();
+    if (!isBgmActive()) {
+      tryPlayBgm(bgmPausedOffset);
     }
   }
 
@@ -284,13 +471,7 @@ export function createComicIntro(options = {}) {
     updateMuteBtn();
     if (!enabled) {
       stopVoice();
-      if (bgm) {
-        try {
-          bgm.pause();
-        } catch {
-          // ignore
-        }
-      }
+      pauseBgm();
       if (unmuteBtn) unmuteBtn.hidden = true;
       if (acceptBtn) acceptBtn.hidden = true;
       return;
@@ -324,9 +505,11 @@ export function createComicIntro(options = {}) {
   /** 以 BGM 真实播放进度为主时钟，静音或自动播放受限时无缝回退到 performance.now() */
   function getElapsedSec() {
     const wallElapsed = Math.max(0, (performance.now() - startTs) / 1000);
-    if (bgm && !bgm.paused && !bgm.ended && bgm.currentTime > 0) {
-      if (wallElapsed > 20 && bgm.currentTime < 2) return wallElapsed;
-      return bgm.currentTime;
+    const bgmTime = getBgmTime();
+    if (bgmTime >= 0) {
+      /* 循环回绕到 0 时直接返回 wallElapsed，确保最终帧按时收尾 */
+      if (wallElapsed > TOTAL_SEC - 1.5 && bgmTime < 2) return wallElapsed;
+      return bgmTime;
     }
     return wallElapsed;
   }
@@ -494,9 +677,6 @@ export function createComicIntro(options = {}) {
 
   function dispatchCue(cue) {
     switch (cue.type) {
-      case 'alert':
-        renderAlert();
-        break;
       case 'summon':
         renderSummon();
         break;
@@ -531,7 +711,6 @@ export function createComicIntro(options = {}) {
     stopVoice();
     if (skipBtn) skipBtn.hidden = true;
     if (unmuteBtn) unmuteBtn.hidden = true;
-    if (acceptBtn) acceptBtn.hidden = true;
     const enterBtn = stageEl.querySelector('#icEnterBtn');
     if (enterBtn) {
       enterBtn.hidden = false;
@@ -597,6 +776,7 @@ export function createComicIntro(options = {}) {
     voiceFired = false;
     wallMounted = false;
     nextCueIdx = 0;
+    bgmPausedOffset = 0;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
@@ -611,14 +791,12 @@ export function createComicIntro(options = {}) {
     startTs = performance.now();
     if (progressBar) progressBar.style.transform = 'scaleX(0)';
 
-    /* 先停住：只渲染第一幕，等“接受召唤”被点击后再启动整段动画与音频。
-       等待期间先把 BGM / 人声缓冲好，点击后立刻出声不等待下载。 */
+    /* 第一幕停在“接受召唤”前：同时预解码 BGM 与人声，点击后立刻无延迟出声并推进剧情 */
     ensureAudio();
-    dispatchCue(CUE_TIMELINE[0]);
-    nextCueIdx = 1;
+    renderAlert();
   }
 
-  /* 点“接受召唤”：这一刻同时满足浏览器的用户手势要求，音画一起启动 */
+  /* 点“接受召唤”：立刻进入召唤镜头 (t=0) 并启动 21s 无缝循环 BGM */
   function acceptSummon() {
     if (!playing || !waitingAccept) return;
     waitingAccept = false;
@@ -626,6 +804,8 @@ export function createComicIntro(options = {}) {
     disarmGestureAudio();
     startTs = performance.now();
     tryPlayBgm(0);
+    dispatchCue(CUE_TIMELINE[0]);
+    nextCueIdx = 1;
     rafId = requestAnimationFrame(tick);
   }
 
@@ -643,7 +823,7 @@ export function createComicIntro(options = {}) {
       disarmGestureAudio();
       const elapsedSec = Math.max(0, (performance.now() - startTs) / 1000);
       tryPlayBgm(elapsedSec);
-      if (elapsedSec >= 1.4 && elapsedSec <= 3.9) {
+      if (elapsedSec <= 2.4) {
         voiceFired = false;
         tryPlayVoice();
       }

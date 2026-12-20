@@ -239,16 +239,108 @@ export function roadSign(scene, anchor, side, slot) {
   c.restore();
 }
 
+// 加班区采用独立远景，窗格、楼顶和星空只在首次进入时绘制。
+function officeSky() {
+  return texture(1560, 880, (g) => {
+    g.fillStyle = gradient(g, 0, 0, 0, 880, [
+      [0, "#100923"], [0.16, "#452076"], [0.27, "#bb377f"],
+      [0.36, "#ff8758"], [0.54, "#4d1d6d"], [1, "#090720"],
+    ]);
+    g.fillRect(0, 0, 1560, 880);
+    for (let i = 0; i < 430; i++) {
+      const s = 0.5 + seed(i) * 1.6;
+      g.fillStyle = i % 5 ? "#e4caff80" : "#fffafe";
+      g.fillRect(seed(i * 9) * 1560, seed(i * 7) * 252, s, s);
+    }
+    // 巨型条纹日轮，天际线遮住下缘。
+    light(g, 780, 245, 350, 245, "#ff713c", 0.65);
+    g.save();
+    g.beginPath();
+    g.arc(780, 250, 105, 0, Math.PI * 2);
+    g.clip();
+    g.fillStyle = gradient(g, 0, 145, 0, 350, [
+      [0, "#fff6b2"], [0.35, "#ffb64e"], [0.72, "#ff5260"], [1, "#ff2479"],
+    ]);
+    g.fillRect(670, 145, 220, 67);
+    for (let i = 0; i < 10; i++)
+      g.fillRect(670, 214 + i * 14, 220, 11 - i * 0.8);
+    g.restore();
+    for (const side of [-1, 1]) {
+      g.save();
+      g.translate(780, 0);
+      g.scale(side, 1);
+      for (let layer = 0; layer < 3; layer++) {
+        const step = [26, 54, 103][layer];
+        for (let x = [0, 83, 181][layer]; x < 810; x += step) {
+          const k = x + 13 * side + layer;
+          const y = 325 - Math.min(x * 0.68, 245) * (0.32 + 0.72 * seed(k))
+            - seed(k + 8) * (28 + 21 * layer) + layer * 18;
+          const width = step * (0.78 + 0.22 * seed(k + 9));
+          g.fillStyle = ["#752458", "#371851", "#140f32"][layer];
+          g.fillRect(x, y, width, 900);
+          g.fillRect(x + 4, y - 9, width * 0.44, 10);
+          g.fillRect(x + 7, y - 28, 2, 28);
+          g.fillStyle = "#ff8885";
+          g.fillRect(x + 7, y - 28, 2, 3);
+          g.fillRect(x, y, 1.5, 85);
+          if (!layer) continue;
+          const pitch = layer === 1 ? 9 : 17;
+          for (let j = 0; j < 38; j++) {
+            const row = y + 6 + j * pitch;
+            g.fillStyle = "#080923aa";
+            g.fillRect(x + 3, row, width - 6, pitch * 0.65);
+            for (let col = 5; col < width - pitch; col += pitch) {
+              const value = seed(k + j * 17 + col * 3);
+              if (value < 0.38) continue;
+              g.fillStyle = value > 0.9 ? "#ffbc76" : value > 0.72 ? "#db577f" : "#6443a8";
+              g.fillRect(x + col, row, pitch * 0.76, pitch * 0.45);
+            }
+          }
+        }
+      }
+      g.restore();
+    }
+    g.fillStyle = gradient(g, 0, 300, 0, 870, [[0, "#120e3100"], [1, "#08061af7"]]);
+    g.fillRect(0, 300, 1560, 580);
+    light(g, 780, 330, 390, 97, "#ff7266", 0.65);
+  });
+}
+
+function drawOffice(scene) {
+  const { c, w, h, horizon, m } = scene;
+  scene.glow = "#ff985d";
+  scene.accent = "#ef69ff";
+  scene.office ??= officeSky();
+  const scale = Math.max(w / 1390, h / 775);
+  const sway = scene.reduce ? 0 : Math.sin(scene.view) * 0.023 + Math.sin(m * 0.002) * 0.008;
+  scene.cityX = w * (0.5 - sway) - 780 * scale;
+  scene.cityWidth = 1560 * scale;
+  c.drawImage(scene.office, scene.cityX, horizon - 317 * scale, scene.cityWidth, 880 * scale);
+  if (scene.reduce) return;
+  // 两侧亮灯的办公楼近景随前进掠过，中心留给路线。
+  for (const side of [-1, 1]) {
+    c.save();
+    c.translate(w * (0.5 - sway * 1.6), horizon);
+    c.scale(side, 1);
+    for (let i = 0; i < 4; i++) {
+      const u = ((i + m * 0.012) % 4) / 4;
+      const k = u * u;
+      c.globalAlpha = 0.85 * clamp(u * 5);
+      c.drawImage(scene.office, 962 + i * 103, 292, 95, 565,
+        w * (0.22 + 0.4 * k), -h * (0.02 + 0.34 * k),
+        w * (0.04 + 0.21 * k), h * (0.8 + 0.4 * k));
+    }
+    c.restore();
+  }
+}
+
 export function drawCity(scene) {
+  if (scene.r.overtime) return drawOffice(scene);
   const { c, w, h, horizon, m, curStage, prevStage, stageBlend } = scene;
   const from = STAGE_NEON[prevStage],
     to = STAGE_NEON[curStage];
   scene.glow = lerpHex(from[0], to[0], stageBlend);
   scene.accent = lerpHex(from[1], to[1], stageBlend);
-  if (scene.r.overtime) {
-    scene.glow = "#b68aff";
-    scene.accent = "#ff57bd";
-  }
   if (!scene.skyline) {
     scene.skyline = skyline(images.heroBg);
     scene.tower = tower();
@@ -264,14 +356,6 @@ export function drawCity(scene) {
   scene.cityWidth = width;
   c.drawImage(scene.skyline, left, horizon - height * 0.36, width, height);
   c.save();
-  if (scene.r.overtime) {
-    const night = c.createLinearGradient(0, 0, 0, horizon * 1.4);
-    night.addColorStop(0, "#180938bf");
-    night.addColorStop(0.72, "#86339666");
-    night.addColorStop(1, "#25104a55");
-    c.fillStyle = night;
-    c.fillRect(0, 0, w, h);
-  }
   c.fillStyle = scene.accent;
   c.globalCompositeOperation = "lighter";
   c.globalAlpha = 0.055;
@@ -303,6 +387,13 @@ export function wetRoad(scene, mask) {
   const { c, w, h, r, horizon, unit } = scene;
   c.save();
   c.clip(mask);
+  if (r.overtime) {
+    c.globalAlpha = 0.18;
+    c.drawImage(scene.office, scene.cityX, horizon, scene.cityWidth, h);
+    c.restore();
+    light(c, w / 2, horizon + h * 0.065, w * 0.2, h * 0.14, "#ff835f", 0.48);
+    return;
+  }
   c.save();
   c.translate(0, horizon + h * 0.045);
   c.scale(1, -1);
