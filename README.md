@@ -249,6 +249,7 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | `appeal_claude` | 提交克劳德封禁申诉 | |
 | `list_appeals` | 管理员查看申诉列表 | ✓ |
 | `resolve_appeal` | 管理员通过申诉并解封 | |
+| `create_share` | 生成分享：`kind=run` 按本局票据、`kind=lobby` 用大厅名片 | |
 | `show_app` | 打开 Global 全屏游戏面板 | |
 
 工具失败时会返回 `accepted: false` / `ok: false` 并带 `reason`（部分校验直接抛错，错误消息同名）。常见值：`run_not_found`、`run_already_used`、`run_owner_mismatch`、`insufficient_tokens`、`character_locked`、`claude_banned`、`rate_limited`。
@@ -262,6 +263,7 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | `GET /api/leaderboard` | 榜单与本人名次（未登录时 `self` 为 null） |
 | `GET /avatar?url=` | 头像同源代理，仅放行 `byteacctimg.com` 的 `/img/user-avatar/` |
 | `GET /assets/*` | 内嵌静态资源，支持 Range 与 1 小时缓存 |
+| `GET /share/<share_id>` | 公开分享页（服务端直出 HTML，含 OG 预览信息，未登录可访问） |
 | `GET /package/index.json`、`GET /package/<sha256>.zip` | 能力包（交给宿主声明 MCP / Skill） |
 | `/__trae_mcp`（平台提供） | MCP 端点，地址在 `package/.mcp.json` 中声明 |
 
@@ -276,14 +278,19 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | 表 | 关键字段 | 用途 |
 | --- | --- | --- |
 | `profiles` | `user_id`(PK)、`data`(jsonb)、`updated_at` | 账号档案：钱包、角色、签到、封禁状态 |
-| `runs` | `run_id`(PK)、`user_id`、`started_at`、`used`、`overtime` | 开局票据与服务端计时 |
+| `runs` | `run_id`(PK)、`user_id`、`started_at`、`used`、`overtime`、`distance`、`tokens`、`perfects`、`stages`、`elapsed`、`character`、`finished_at` | 开局票据与服务端计时；结算后回填本局成绩，供分享读取 |
 | `best_scores` | `user_id`(PK)、`nickname`、`avatar`、`distance`、`tokens`、`perfects`、`stages`、`updated_at` | 大神榜与最好成绩 |
 | `overtime_scores` | 同 `best_scores` | 加班卷王榜，距离以整数米存储 |
+| `shares` | `share_id`(PK)、`user_id`、`kind`、`mode`、`run_id`、`rank`、`nickname`、`snapshot`(jsonb)、`created_at` | 分享快照：单局战报与大厅名片，链接只暴露快照内容 |
 | `claude_appeals` | `id`、`user_id`、`nickname`、`reason`、`status`、`created_at`、`resolved_at` | 克劳德封禁申诉 |
 
 ### 无限加班
 
 部署前在托管 PostgreSQL 执行一次 [scripts/overtime.sql](scripts/overtime.sql)，确保服务端数据库角色可读写新表。老票据默认为经典模式。首通 1000 米后，开局传 `overtime: true` 进入无限加班，同样的参数可用于 `get_leaderboard`。每 100 米折算 1 小时，速度在第十阶段封顶。加班卷王榜依次按距离、完美操作、剩余 T 币降序和上榜时间升序排列。运行 `node --test scripts/test-overtime.mjs` 可离线验证。
+
+### 分享
+
+结算面板的「分享这一版战报 / 分享这次加班」与大厅的分享按钮都会调用 `create_share`：单局分享按 `runs` 里已回填的成绩生成快照（同一局重复分享复用同一链接），大厅名片每个账号固定一条、重新分享就地更新。分享链接指向公开页 `/share/<share_id>`，只展示昵称、模式、成绩与角色，不含 uid、钱包与封禁信息，好友无需登录即可查看。每 10 分钟最多生成 20 次分享快照，运行 `node --test scripts/test-share.mjs` 可离线验证。
 
 ### 校验规则
 
