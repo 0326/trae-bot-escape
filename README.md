@@ -290,7 +290,9 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 
 ### 分享
 
-结算面板的「分享这一版战报 / 分享这次加班」与大厅的分享按钮都会调用 `create_share`：单局分享按 `runs` 里已回填的成绩生成快照（同一局重复分享复用同一链接），大厅名片每个账号固定一条、重新分享就地更新。分享链接指向公开页 `/share/<share_id>`，只展示昵称、模式、成绩与角色，不含 uid、钱包与封禁信息，好友无需登录即可查看。每 10 分钟最多生成 20 次分享快照，运行 `node --test scripts/test-share.mjs` 可离线验证。
+部署前执行一次 [scripts/shares.sql](scripts/shares.sql)。结算面板的「分享这一版战报 / 分享这次加班」与大厅的分享按钮都会调用 `create_share`：单局分享按 `runs` 里已回填的成绩生成快照（同一局重复分享复用同一链接），大厅名片每个账号固定一条、重新分享就地更新。分享链接指向公开页 `/share/<share_id>`，只展示昵称、模式、成绩与角色，不含 uid、钱包与封禁信息，好友无需登录即可查看。每 10 分钟最多生成 20 次分享快照，运行 `node --test scripts/test-share.mjs` 可离线验证。
+
+> `shares` 与 `overtime_scores` 都不要开启 row level security：服务端使用托管数据库运行时 token，它既不是表所有者也没有对应 policy，开 RLS 会让写入直接返回 403。
 
 ### 校验规则
 
