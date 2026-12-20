@@ -1854,8 +1854,8 @@ export function bootGame() {
       }
     }
   });
-  /* 触屏手势：达到阈值即触发，并把基点挪到当前手指位置，
-     这样不抬手也能「左→上」连招；斜滑按主轴占比判定，避免误触发。 */
+  /* 触屏手势：一次划动只认一个动作。长距离横滑也只换一条赛道，
+     要从最左滑到最右必须抬手再划一次；斜滑按主轴占比判定，避免误触发。 */
   let finger = null;
   const swipeFloor = () => Math.max(18, Math.min(34, innerWidth * 0.06));
   function haptic() {
@@ -1879,7 +1879,6 @@ export function bootGame() {
       x: e.clientX,
       y: e.clientY,
       stamp: e.timeStamp,
-      acted: false,
     };
   });
   function swipe(e, end) {
@@ -1901,14 +1900,11 @@ export function bootGame() {
             : "duck",
       );
       haptic();
-      finger.x = e.clientX;
-      finger.y = e.clientY;
-      finger.stamp = e.timeStamp;
-      finger.acted = true;
-      if (end) finger = null;
+      /* 一次手势只结算一个动作：置空后剩余的滑动距离不再触发，抬手才开启下一次 */
+      finger = null;
     } else if (end) {
       /* 轻点：有转弯提示时按左右半屏换道，否则起跳 */
-      if (!finger.acted && e.timeStamp - finger.stamp < 400) {
+      if (e.timeStamp - finger.stamp < 400) {
         run.act(
           run.prompt ? (e.clientX < innerWidth / 2 ? "left" : "right") : "jump",
         );
