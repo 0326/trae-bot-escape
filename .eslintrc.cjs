@@ -12,6 +12,7 @@ module.exports = {
     '.trae/',
     '.trae-app-data/',
     'node_modules/',
+    'release-ot/',
     'web/game.js',
   ],
   rules: {

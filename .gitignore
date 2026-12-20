@@ -9,4 +9,6 @@ plugin/
 .trae-app-release/
 .screenshots/
 .trae-app-data/
+.trae-app-private/
+release-ot/
 /archive/
