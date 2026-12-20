@@ -13,6 +13,7 @@ import { Ride } from "./game/ride.js";
 import { images, loadArt, loadSkinSprite } from "./game/sprites.js";
 import { Scene } from "./game/scene.js";
 import { createLobby } from "./game/lobby.js";
+import { createShare } from "./game/share.js";
 
 /**
  * 游戏本体启动入口。
@@ -107,6 +108,7 @@ export function bootGame() {
     victoryView = null,
     loopId,
     runId = null,
+    lastTicket = null,
     chargeError = "";
   /* 网络/接口报错时把原文带出来，便于定位（截断避免刷屏） */
   const shortError = (err) =>
@@ -124,6 +126,11 @@ export function bootGame() {
     penaltyTimer = 0,
     pillTimer = 0,
     countdownTimers = [];
+  /* 结算面板缓存：从分享弹层返回时要原样恢复（含结算回执与分享按钮状态） */
+  let resultView = null,
+    resultGain = "",
+    resultShareReady = false,
+    resultShareLabel = "";
   const characterSkinIds = [...new Set(CHARACTERS.map((c) => c.skin))];
   /* 预加载三个角色的精灵表与卡片图，避免切换角色/开局瞬间闪回程序化机体 */
   const characterReady = Promise.all(
@@ -463,6 +470,12 @@ export function bootGame() {
       home();
       return;
     }
+    /* 分享弹层复用了 #dialog：关掉后回到结算面板，别让战绩页凭空消失 */
+    if (panel === "share" && state === "result") {
+      closePopup();
+      renderResult();
+      return;
+    }
     if (panel === "ban") {
       leaveBan();
       return;
@@ -551,6 +564,23 @@ export function bootGame() {
     openAdmin,
   } = lobby;
 
+  /* 分享只读服务端已结算的数据：结算成功后才允许分享本局 */
+  const { openShare } = createShare({
+    $,
+    esc,
+    sym,
+    charById,
+    shortError,
+    soundClick,
+    popup,
+    closePopup,
+    notice,
+    setPanel: (v) => {
+      panel = v;
+    },
+  });
+  $("share").onclick = () => openShare("lobby");
+
   /* 大厅创建完成后再刷新首屏：reflect 会调用 lobby 提供的 renderHeroStage，
      提前调用会因暂时性死区报 "Cannot access before initialization"。 */
   reflect();
@@ -558,6 +588,7 @@ export function bootGame() {
 
   /* 结算面板里的入账回执：先占位，拿到结果后填充 */
   function endGain(text) {
+    resultGain = text;
     const el = $("endGain");
     if (!el) return;
     el.textContent = text;
@@ -575,6 +606,8 @@ export function bootGame() {
     const local = runReward(tokens, cleared);
     const ticket = runId;
     runId = null;
+    lastTicket =
+      ticket && !String(ticket).startsWith("local-") ? ticket : null;
     /* 纯离线预览才把剩余 Token 记进本地钱包；端内一律等服务器结算 */
     if (!api) {
       saves.wallet += local;
@@ -658,6 +691,15 @@ export function bootGame() {
         const gain =
           typeof res.reward === "number" ? res.reward : pending.local;
         endGain("剩余T币入账 +" + gain + " · 余额 " + saves.wallet);
+        const shareBtn = $("shareResult");
+        if (shareBtn && lastTicket) {
+          resultShareReady = true;
+          resultShareLabel = pending.overtime
+            ? "分享这次加班"
+            : "分享这一版战报";
+          shareBtn.disabled = false;
+          shareBtn.textContent = resultShareLabel;
+        }
       })
       .catch((err) => {
         scoreSending = false;
@@ -1645,10 +1687,11 @@ export function bootGame() {
         " <small>/ " +
         Ride.goalMeters +
         " m</small></div>";
-    popup(
-      win ? "result victory" : "result",
-      overtime ? "连续加班 " + dist / 100 + " 小时" : text,
-      (win ? confettiHTML() : "") +
+    resultView = {
+      name: win ? "result victory" : "result",
+      heading: overtime ? "连续加班 " + dist / 100 + " 小时" : text,
+      body:
+        (win ? confettiHTML() : "") +
         (overtime ? '<div class="termTag">' + shift(dist).title + ' · ' +
           (!crash ? "主动下班" : run.reason === "token" ? "T币耗尽" : run.reason === "turn" ? "错过弯道" : "被 P0 BUG 追上") +
           '</div><div class="endDist">' + shiftClock(run.progressMeters) + '</div>' : tag + heroDist) +
@@ -1676,13 +1719,33 @@ export function bootGame() {
         '</span></div></div><div id="endGain" class="endGain">结算中…</div><button class="gold mainBtn" id="again">' +
         sym("start") +
         (overtime ? "继续加班" : win ? "再发一版" : "重新发布") +
-        '</button><button class="plain" id="back">返回主页</button>' +
+        '</button><button id="shareResult" class="plain shareCta" disabled>结算后可分享</button><button class="plain" id="back">返回主页</button>' +
         (sessionOnly ? "<p>当前浏览器未开启本地存档</p>" : ""),
-    );
-    $("again").onclick = start;
-    $("back").onclick = home;
+    };
+    resultGain = "结算中…";
+    resultShareReady = false;
+    resultShareLabel = overtime ? "分享这次加班" : "分享这一版战报";
+    renderResult();
     /* 面板先渲染，结算结果回来后再把入账回执填进 #endGain */
     submitScore();
+  }
+  /* 分享弹层会复用同一个 #dialog：关掉分享后要能回到结算面板 */
+  function renderResult() {
+    if (!resultView) return;
+    popup(resultView.name, resultView.heading, resultView.body);
+    $("again").onclick = start;
+    $("back").onclick = home;
+    $("shareResult").onclick = () => {
+      if (!$("shareResult").disabled) openShare("run", lastTicket);
+    };
+    endGain(resultGain);
+    if (resultShareReady) {
+      const btn = $("shareResult");
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = resultShareLabel;
+      }
+    }
   }
   function home() {
     finger = null;
@@ -1695,6 +1758,8 @@ export function bootGame() {
     cancelAnimationFrame(loopId);
     run = null;
     victoryView = null;
+    resultView = null;
+    resultShareReady = false;
     reflect();
     $("revive").hidden = true;
     lastRevive = 0;

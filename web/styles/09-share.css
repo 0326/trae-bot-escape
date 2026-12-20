@@ -1,0 +1,157 @@
+/* ===== 分享弹层：战报卡预览 + 营销文案 + 复制/发到对话 ===== */
+#dialog.share .frame {
+  text-align: left;
+}
+.shareLoading {
+  padding: 26px 0;
+  text-align: center;
+  color: var(--dim, #93a4bd);
+  font-size: 14px;
+}
+.shareCard {
+  position: relative;
+  margin: 4px 0 14px;
+  padding: 18px 16px 16px;
+  border-radius: 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% -20%, rgba(0, 240, 255, 0.16), transparent 62%),
+    linear-gradient(165deg, #0d1b2e, #060c18 62%, #04080f);
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.28);
+}
+.shareCard.night {
+  background:
+    radial-gradient(120% 90% at 50% -20%, rgba(182, 138, 255, 0.22), transparent 62%),
+    linear-gradient(165deg, #1a0f33, #0a0618 62%, #05030d);
+  box-shadow: inset 0 0 0 1px rgba(255, 87, 189, 0.32);
+}
+.shareBadge {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  background: rgba(0, 240, 255, 0.1);
+  color: #9ef4ff;
+  font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.14em;
+}
+.shareCard.night .shareBadge {
+  border-color: rgba(255, 87, 189, 0.45);
+  background: rgba(255, 87, 189, 0.14);
+  color: #ffc4ec;
+}
+.shareHero {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.shareHero b {
+  font-size: 44px;
+  line-height: 0.92;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #ffffff, #ffd9f0 58%, #8fe8ff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.shareHero span {
+  padding-bottom: 6px;
+  font-size: 15px;
+  color: #b9c8e4;
+}
+.shareRank {
+  font-size: 13px;
+  color: #9ef4ff;
+}
+.shareCard.night .shareRank {
+  color: #ffc4ec;
+}
+.shareStats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+.shareStats div {
+  padding: 9px 6px;
+  border-radius: 12px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.shareStats b {
+  display: block;
+  font-size: 16px;
+}
+.shareStats span {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #93a4bd;
+}
+.shareWho {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.shareWho img {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #0d1524;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.shareWho strong {
+  display: block;
+  font-size: 14px;
+}
+.shareWho span {
+  font-size: 11px;
+  color: #93a4bd;
+}
+.shareSay {
+  margin: 0 0 14px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(4, 9, 17, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  line-height: 1.72;
+  color: #d8e4f6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.shareActions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shareActions .plain {
+  width: 100%;
+}
+.shareHint {
+  margin: 2px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #7e8ca4;
+  text-align: center;
+}
+
+/* 结算面板里的分享入口：次级按钮但用青色描边强调 */
+.shareCta {
+  width: 100%;
+  margin-top: 8px;
+  color: #9ef4ff !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 240, 255, 0.45) !important;
+}
+.shareCta:disabled {
+  opacity: 0.45;
+  color: #7e8ca4 !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+

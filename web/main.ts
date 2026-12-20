@@ -13,6 +13,7 @@ import {
   appealResultSchema,
   adminViewSchema,
   resolveAppealResultSchema,
+  shareResultSchema,
   type ScoreEntry,
   type LeaderboardSelf,
   type SubmitResult,
@@ -25,6 +26,7 @@ import {
   type AppealResult,
   type AdminView,
   type ResolveAppealResult,
+  type ShareResult,
 } from '../shared/schema.js';
 import { injectStyles } from './styles/bundle.js';
 // 游戏本体为纯 JavaScript 单页实现；仅在完整面板/Web 入口启动，对话卡片不启动 Canvas 游戏
@@ -70,6 +72,12 @@ type GameBridge = {
   listAppeals: () => Promise<AdminView>;
   /** 管理后台：通过申诉并解封该账号的克劳德 */
   resolveAppeal: (id: number) => Promise<ResolveAppealResult>;
+  /** 生成分享：kind=run 按本局票据，kind=lobby 用大厅名片（成绩由服务端生成） */
+  share: (kind: 'run' | 'lobby', runId?: string) => Promise<ShareResult>;
+  /** 端内把战报发到当前对话；网页版没有该通道，返回 false */
+  sendToChat: (text: string) => Promise<boolean>;
+  /** 当前是否在 TRAE 宿主内（决定是否显示「发到当前对话」） */
+  chat: boolean;
   /** 是否真的接上了 TRAE 宿主；离线预览时用于回退本地钱包 */
   hosted: () => Promise<boolean>;
   /** 网页版是否处于未登录/登录失效状态（用于提示去登录，而不是报“未连接服务器”） */
@@ -178,6 +186,20 @@ const bridge: GameBridge = {
   async resolveAppeal(id) {
     return resolveAppealResultSchema.parse(await invoke('resolve_appeal', { id }));
   },
+  async share(kind, runId) {
+    return shareResultSchema.parse(await invoke('create_share', runId ? { kind, runId } : { kind }));
+  },
+  async sendToChat(text) {
+    /* sendMessage 只在端内宿主可用，且必须由用户点击触发，这里不做任何自动调用 */
+    if (app.mode !== 'host') return false;
+    try {
+      await app.sendMessage({ role: 'user', content: [{ type: 'text', text }] });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  chat: app.mode === 'host',
   async hosted() {
     if (app.mode === 'web') return (await probeWeb()).ok;
     return Promise.race<boolean>([
