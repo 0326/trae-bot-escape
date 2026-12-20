@@ -21,9 +21,13 @@ import {
   adminViewSchema,
   resolveAppealSchema,
   resolveAppealResultSchema,
+  shareInputSchema,
+  shareResultSchema,
   type AppState,
 } from '../shared/schema.js';
 import { listLeaderboard, openRun, submitRun, countRecentRuns, myBestDistance, myStanding, runAvailable } from './scores.js';
+import { createShare, sharePage } from './shares.js';
+import { renderMissingPage } from './share-page.js';
 import { readProfileState, saveProfileState, patchProfile, withProfileLock } from './profiles.js';
 import { createAppeal, listAppeals, findAppeal, resolveAppealsForUser } from './appeals.js';
 import { RUN_QUOTA, type RunAuditMeta } from './anticheat.js';
@@ -332,6 +336,23 @@ export default defineApp({
         });
       },
     },
+    create_share: {
+      description:
+        '生成分享：kind=run 按已结算的票据生成本局战报（同一局重复分享复用同一链接），kind=lobby 生成大厅个人名片（链接固定，重新分享会更新内容）。成绩只取服务端数据。',
+      input: shareInputSchema,
+      output: shareResultSchema,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+      async run(input) {
+        const user = currentUser();
+        const parsed = shareInputSchema.parse(input ?? {});
+        try {
+          return await createShare(user, parsed);
+        } catch (error) {
+          reportToolError('create_share', error);
+          throw error;
+        }
+      },
+    },
     my_profile: {
       description: '读取当前玩家的个人档案（最好成绩、总场次、累计 Token、Token 余额、已解锁角色与签到状态）。',
       input: z.object({}),
@@ -560,6 +581,20 @@ export default defineApp({
         response.json({ entries, self });
       } catch {
         response.status(503).json({ error: 'leaderboard_unavailable' });
+      }
+    });
+    /* 分享页：公开可读，只展示快照里的公开战绩，任何浏览器/IM 打开都能看到 */
+    app.get('/share/:id', async (request, response) => {
+      try {
+        const html = await sharePage(String(request.params.id ?? ''));
+        if (!html) {
+          response.status(404).type('html').send(renderMissingPage());
+          return;
+        }
+        response.type('html').set('Cache-Control', 'public, max-age=60').send(html);
+      } catch (error) {
+        reportToolError('share_page', error);
+        response.status(503).type('html').send(renderMissingPage());
       }
     });
     /* 网页版没有宿主 MCP 通道：用同源 POST 复用同一批工具（身份仍由账号上下文决定） */

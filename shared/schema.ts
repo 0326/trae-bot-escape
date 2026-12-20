@@ -240,3 +240,44 @@ export const submitResultSchema = z.object({
   wallet: z.number().optional(),
 });
 export type SubmitResult = z.infer<typeof submitResultSchema>;
+
+/** 分享类型：单局战报 / 大厅个人名片 */
+export const shareInputSchema = z.object({
+  kind: z.enum(['run', 'lobby']),
+  /** kind=run 时必传：本局开局拿到的票据 id */
+  runId: z.string().min(8).max(64).optional(),
+});
+export type ShareInput = z.infer<typeof shareInputSchema>;
+
+/** 分享快照：服务端按已校验成绩生成，页面与分享页都只展示这里的数据 */
+export const shareSnapshotSchema = z.object({
+  kind: z.enum(['run', 'lobby']),
+  mode: z.enum(['classic', 'overtime']),
+  nickname: z.string(),
+  character: z.string(),
+  characterName: z.string(),
+  /** 本局或最佳发布进度（m） */
+  distance: z.number(),
+  cleared: z.boolean(),
+  tokens: z.number(),
+  perfects: z.number(),
+  elapsed: z.number(),
+  /** 该模式全服名次；未上榜或名次不可信时缺省 */
+  rank: z.number().optional(),
+  classicRank: z.number().optional(),
+  overtimeRank: z.number().optional(),
+  overtimeBest: z.number().optional(),
+  createdAt: z.string(),
+});
+export type ShareSnapshot = z.infer<typeof shareSnapshotSchema>;
+
+export const shareResultSchema = z.object({
+  ok: z.boolean(),
+  reason: z.string().optional(),
+  shareId: z.string().optional(),
+  url: z.string().optional(),
+  snapshot: shareSnapshotSchema.optional(),
+  /** 多套营销文案，前端可「换一句」轮换 */
+  texts: z.array(z.string()).optional(),
+});
+export type ShareResult = z.infer<typeof shareResultSchema>;

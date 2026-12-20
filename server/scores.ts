@@ -54,7 +54,7 @@ export async function dbRequest(path: string, init: RequestInit = {}): Promise<u
   return text ? JSON.parse(text) : null;
 }
 
-async function dbCount(path: string): Promise<number | null> {
+export async function dbCount(path: string): Promise<number | null> {
   const database = getDatabase();
   const target = new URL(path, database.url);
   const response = await fetch(target, {
@@ -83,7 +83,34 @@ function sortOrder(overtime: boolean) {
   return overtime ? 'distance.desc,perfects.desc,tokens.desc,updated_at.asc' : 'distance.desc,tokens.desc,updated_at.asc';
 }
 
-type RunRow = { overtime: boolean; run_id: string; user_id: string; started_at: string; used: boolean };
+type RunRow = {
+  overtime: boolean;
+  run_id: string;
+  user_id: string;
+  started_at: string;
+  used: boolean;
+  distance?: number | null;
+  tokens?: number | null;
+  perfects?: number | null;
+  stages?: number | null;
+  elapsed?: number | null;
+  character?: string | null;
+  finished_at?: string | null;
+};
+
+/** 已结算的单局成绩，分享按局生成快照时只读这里，不接受客户端上报 */
+export type RunStats = {
+  runId: string;
+  userId: string;
+  overtime: boolean;
+  distance: number;
+  tokens: number;
+  perfects: number;
+  stages: number;
+  elapsed: number;
+  character?: string;
+  finishedAt?: string;
+};
 
 /** 开局：签发一次性会话票据，成绩必须凭票据提交。 */
 export async function openRun(userId: string, overtime = false): Promise<string> {
@@ -128,6 +155,41 @@ export async function countRecentRuns(userId: string): Promise<number> {
     `/rest/v1/runs?select=run_id&user_id=eq.${encodeURIComponent(userId)}&started_at=gte.${encodeURIComponent(since)}`,
   );
   return Array.isArray(rows) ? rows.length : 0;
+}
+
+/** 结算后把本局成绩回填到票据行：分享单局战报时以此为唯一可信来源 */
+async function recordRunStats(runId: string, stats: Omit<RunStats, 'runId' | 'userId' | 'overtime'>): Promise<void> {
+  await request(`/rest/v1/runs?run_id=eq.${encodeURIComponent(runId)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({
+      distance: Math.round(stats.distance),
+      tokens: Math.round(stats.tokens),
+      perfects: Math.round(stats.perfects),
+      stages: Math.round(stats.stages),
+      elapsed: Math.round(stats.elapsed),
+      character: stats.character ?? null,
+      finished_at: stats.finishedAt ?? new Date().toISOString(),
+    }),
+  });
+}
+
+/** 读取已结算的单局成绩；未结算或不属于该账号时返回 null */
+export async function loadRunStats(runId: string, userId: string): Promise<RunStats | null> {
+  const run = await loadRun(runId);
+  if (!run || run.user_id !== userId || !run.finished_at) return null;
+  return {
+    runId: run.run_id,
+    userId: run.user_id,
+    overtime: run.overtime === true,
+    distance: run.distance ?? 0,
+    tokens: run.tokens ?? 0,
+    perfects: run.perfects ?? 0,
+    stages: run.stages ?? 0,
+    elapsed: run.elapsed ?? 0,
+    character: run.character ?? undefined,
+    finishedAt: run.finished_at ?? undefined,
+  };
 }
 
 type BestRow = {
@@ -246,6 +308,20 @@ export async function submitRun(
   }
   if (!verdict.ok) {
     return { accepted: false, reason: verdict.reason };
+  }
+
+  /* 校验通过即回填本局成绩：成绩没刷新纪录也要留档，分享单局战报依赖这行数据 */
+  try {
+    await recordRunStats(input.runId, {
+      distance: input.distance,
+      tokens: input.tokens ?? 0,
+      perfects: input.perfects ?? 0,
+      stages: input.stages ?? 0,
+      elapsed: input.elapsed ?? elapsed,
+      character: meta?.character,
+    });
+  } catch (error) {
+    process.stderr.write(`[scores] run_stats_write_failed ${String(error)}\n`);
   }
 
   const tokens = input.tokens ?? 0;

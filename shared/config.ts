@@ -95,6 +95,24 @@ export const CHARACTER_STATS: Record<string, CharacterStats> = {
   claude: { speedMultiplier: 2, tokenDrainMultiplier: 1, revives: 0, comboBonus: 3 },
 };
 
+/**
+ * 角色展示名与卡片图：分享页、分享文案与结算面板共用。
+ * id 与 CHARACTER_STATS / web/assets.js 一致，卡片图对应 /assets/skins/<card>-card.webp。
+ */
+export const CHARACTER_LOOKS: Record<string, { name: string; card: string }> = {
+  trae: { name: 'TRAE宝免费版', card: 'trae-runner' },
+  jet: { name: '开飞机的 TRAE 宝', card: 'trae-jet' },
+  beta: { name: '开贝塔的 TRAE 宝', card: 'trae-beta' },
+  doubao: { name: '豆包姐', card: 'doubao' },
+  seed: { name: 'SEED娘', card: 'seed' },
+  deepseek: { name: '迪普西克', card: 'deepseek' },
+  gpt: { name: '小龙娘', card: 'gpt' },
+  claude: { name: '克劳德', card: 'claude' },
+};
+
+/** 分享限制：同一账号窗口内最多生成多少次分享快照（防刷分享数） */
+export const SHARE_QUOTA = { windowMinutes: 10, max: 20 } as const;
+
 /** 单局结算入账：本局剩余 Token 全额带回钱包，完成发布再加额外奖励 */
 export function runReward(tokens: number, cleared: boolean): number {
   return Math.max(0, Math.floor(tokens)) + (cleared ? ECONOMY.clearBonus : 0);
