@@ -40,17 +40,17 @@ export function checkRun(
   if (!meta?.overtime && serverElapsedSeconds > MAX_RUN_SECONDS + 5) {
     return { ok: false, reason: 'run_too_long' };
   }
-  // 加班允许暂停，推进和奖励校验只计算实际游戏时长。
-  if (meta?.overtime) {
-    if (input.elapsed == null || input.elapsed > serverElapsedSeconds + GAME_CONFIG.elapsedTolerance)
-      return { ok: false, reason: 'elapsed_mismatch' };
-    serverElapsedSeconds = Math.min(serverElapsedSeconds, input.elapsed);
-  }
+  // 暂停、切后台、低帧率都会让客户端 run.clock 落后于服务端墙钟（手机端尤其明显），
+  // 这种情况只代表实际游戏时长更短，不应判作弊。只拒绝“比墙钟还长”的虚报，
+  // 并用较小值做后续速度 / Token / 完美操作校验，保证上限只收紧不放松。
   if (
     typeof input.elapsed === 'number' &&
-    Math.abs(input.elapsed - serverElapsedSeconds) > GAME_CONFIG.elapsedTolerance
+    input.elapsed > serverElapsedSeconds + GAME_CONFIG.elapsedTolerance
   ) {
     return { ok: false, reason: 'elapsed_mismatch' };
+  }
+  if (typeof input.elapsed === 'number') {
+    serverElapsedSeconds = Math.min(serverElapsedSeconds, input.elapsed);
   }
 
   const distance = input.distance;

@@ -62,7 +62,7 @@ mcp-servers: [trae-bot-escape]
 | `run_not_found` / `run_already_used` | 这局成绩凭证已失效，需要重新开一局 |
 | `run_owner_mismatch` | 成绩凭证与当前登录账号不一致 |
 | `run_too_short` / `run_too_long` | 本局时长异常，无法计入榜单 |
-| `elapsed_mismatch` | 客户端时长与服务器记录不一致 |
+| `elapsed_mismatch` | 上报的对局时长超出服务器记录的墙钟时长 |
 | `speed_impossible` | 速度超过游戏物理上限，成绩不予采纳 |
 | `tokens_impossible` | Token 数量与赛道投放密度不符 |
 | `perfects_impossible` / `stages_impossible` | 操作统计超出合理范围 |

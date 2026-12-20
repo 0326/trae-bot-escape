@@ -301,7 +301,7 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | reason | 含义 |
 | --- | --- |
 | `run_too_short` / `run_too_long` | 局时长 < 1.5s 或经典模式 > 900s |
-| `elapsed_mismatch` | 客户端时长与服务端相差超过 12s（加班允许暂停，仅限制客户端超前） |
+| `elapsed_mismatch` | 客户端上报时长比服务端墙钟还长 12s 以上（暂停、切后台导致更短不算异常） |
 | `distance_impossible` | 经典模式距离超过 1000m |
 | `speed_impossible` | 距离超出该角色在该时长内的物理上限（或低于下限） |
 | `tokens_impossible` | 剩余 T 币超过按距离与连击加成计算的投放上限 |
