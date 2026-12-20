@@ -43,7 +43,7 @@ class SceneVfxMethods {
     const cx = p.x,
       cy = p.y - v * 0.55;
     if (!this.reduce) {
-      for (let i = 0; i < 22; i++) {
+      for (let i = 0; i < 22 * this.quality.density; i++) {
         const a = Math.random() * tau;
         const spd = 1.1 + Math.random() * 2.7;
         this.bits.push({
@@ -82,7 +82,7 @@ class SceneVfxMethods {
         : [spark, "#00d8ff", "#eafffb"];
     const baseY =
       this.ry - v * (kind === "land" || kind === "leap" ? 0.06 : 0.52);
-    const count = Math.min(n, kind === "catch" ? 6 : n);
+    const count = Math.ceil(Math.min(n, kind === "catch" ? 6 : n) * this.quality.density);
     for (let i = 0; i < count; i++) {
       const a =
         kind === "land" || kind === "leap"
@@ -203,7 +203,7 @@ class SceneVfxMethods {
       c.save();
       c.globalCompositeOperation = "lighter";
       c.globalAlpha = rush * 0.55;
-      for (let j = 0; j < (r.alt > 0.1 ? 55 : 28); j++) {
+      for (let j = 0; j < (r.alt > 0.1 ? 55 : 28) * this.quality.density; j++) {
         let a = j * 2.4,
           f = (t * 1.68 + j * 0.439) % 1;
         let lx = Math.sin(a) * w * 0.5,
@@ -359,7 +359,7 @@ class SceneVfxMethods {
       c.save();
       c.globalCompositeOperation = "lighter";
       c.lineWidth = 1.15;
-      for (let i = 0; i < this.rain.length; i++) {
+      for (let i = 0; i < this.rain.length * this.quality.density; i++) {
         const drop = this.rain[i];
         const vy = h * 1.05 * drop.spd * spdScale * dt;
         drop.y += vy;

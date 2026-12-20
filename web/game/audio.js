@@ -243,7 +243,7 @@ export class Score {
     });
   }
   play(s, o) {
-    if (!this.enabled || !this.ctx) return;
+    if (!this.enabled || this.ctx?.state !== "running") return;
     const t = this.ctx.currentTime;
     const arp = (
       notes,
@@ -987,7 +987,7 @@ export class Score {
   }
   // Driving cyberpunk synthwave BGM: punchy drums, resonant saw bass, offbeat stabs, and delayed lead.
   update(r) {
-    if (!this.active || !this.enabled || !this.ctx || r.reason) return;
+    if (!this.active || !this.enabled || this.ctx?.state !== "running" || r.reason) return;
     const now = this.ctx.currentTime;
     const close = Math.max(r.danger, r.threat);
     this.engine.frequency.setTargetAtTime(

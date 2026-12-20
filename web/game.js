@@ -1,3 +1,4 @@
+import { FrameQuality, fullQuality, mobileRenderer } from "./game/quality.js";
 import { shift, shiftClock } from "./game/overtime.js";
 import { ART, SKIN_REGISTRY, CHARACTERS } from "./assets.js";
 import {
@@ -10,7 +11,7 @@ import { createComicIntro } from "./intro.js";
 import { inlineArt, clamp } from "./game/constants.js";
 import { Score } from "./game/audio.js";
 import { Ride } from "./game/ride.js";
-import { images, loadArt, loadSkinSprite } from "./game/sprites.js";
+import { images, loadArt, loadSkinSprite, retainSkin } from "./game/sprites.js";
 import { Scene } from "./game/scene.js";
 import { createLobby } from "./game/lobby.js";
 import { createShare } from "./game/share.js";
@@ -96,7 +97,30 @@ export function bootGame() {
       sessionOnly = true;
     }
   }
+  function reportFault(part, error) {
+    const info = {
+      part, state, distance: Math.floor(run?.progressMeters || 0),
+      character: run?.char.id, stage: run?.stage,
+      error: String(error?.stack || error).slice(0, 1500),
+    };
+    console.warn("[game] " + part, info);
+    try {
+      localStorage.setItem("trae.lastGameFault", JSON.stringify(info));
+    } catch { /* 私密浏览可能禁用持久化 */ }
+  }
   const score = new Score();
+  // 声音由拾取、转弯和结算同步触发，音频设备异常不能打断物理更新。
+  for (const method of ["play", "update", "run", "wake"]) {
+    const original = score[method].bind(score);
+    score[method] = (...args) => {
+      try {
+        original(...args);
+      } catch (error) {
+        reportFault("audio." + method, error);
+        score.destroy();
+      }
+    };
+  }
   const painter = new Scene($("track"));
   let run = null,
     state = "home",
@@ -131,23 +155,15 @@ export function bootGame() {
     resultGain = "",
     resultShareReady = false,
     resultShareLabel = "";
-  const characterSkinIds = [...new Set(CHARACTERS.map((c) => c.skin))];
-  /* 预加载三个角色的精灵表与卡片图，避免切换角色/开局瞬间闪回程序化机体 */
-  const characterReady = Promise.all(
-    characterSkinIds.map((id) => loadSkinSprite(id).catch(() => null)),
-  );
-  for (const c of CHARACTERS) {
-    if (c.art) {
-      const im = new Image();
-      im.decoding = "async";
-      im.src = c.art;
-    }
-  }
+  // 手机上只解码当前角色。首页角色切换用独立的小图。
+  const mobile = mobileRenderer(navigator,
+    matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches);
+  let quality = null;
   const trackArt = ["fish", "box", "crab", "buoy", "magnet", "captain"];
   const artReady = Promise.all([
     ...trackArt.map(loadArt),
     loadArt("heroBg").catch(() => null),
-    characterReady,
+    loadSkinSprite(currentChar().skin).catch(() => null),
   ]);
   (function hydrateArt() {
     const bg = $("homeBg");
@@ -164,7 +180,7 @@ export function bootGame() {
       ...new Set([
         ...Object.values(ART),
         ...CHARACTERS.map((c) => c.art).filter(Boolean),
-        ...SKIN_REGISTRY.map((s) => s.sprite).filter(Boolean),
+        ...(mobile ? [] : SKIN_REGISTRY.map((s) => s.sprite).filter(Boolean)),
       ]),
     ];
     let cursor = 0;
@@ -1046,6 +1062,7 @@ export function bootGame() {
     panel = "";
     run.revive();
     run.recovery = 0.23;
+    quality?.reset();
     from = performance.now();
     state = "riding";
     score.run(true);
@@ -1056,6 +1073,7 @@ export function bootGame() {
     closePopup();
     panel = "";
     run.decline();
+    quality?.reset();
     from = performance.now();
     state = "riding";
     score.run(true);
@@ -1125,7 +1143,7 @@ export function bootGame() {
       $("count").textContent = lastCount = remTok;
       $("tokenPill")?.classList.toggle("low", remTok <= 15);
       if (increased && !painter.reduce)
-        $("count").animate(
+        $("count").animate?.(
           [{ transform: "scale(1.23)" }, { transform: "scale(1)" }],
           { duration: 146 },
         );
@@ -1143,7 +1161,7 @@ export function bootGame() {
       $("combo").innerHTML =
         lastChain > 3 ? "<small>连击</small> ×" + lastChain : "";
       if (lastChain > 3 && !painter.reduce)
-        $("combo").animate(
+        $("combo").animate?.(
           [
             { transform: "scale(1.12)", color: "#ffdc75" },
             { transform: "scale(1)" },
@@ -1268,6 +1286,19 @@ export function bootGame() {
     }
     save();
   }
+  function drawScene(view, dt) {
+    try {
+      painter.draw(view, dt);
+    } catch (error) {
+      if (painter.reduce) throw error;
+      reportFault("draw", error);
+      // 重置可能未配对的 canvas.save()，仅重画，绝不重复推进或扣费。
+      painter.reduce = true;
+      painter.resetFx();
+      painter.resize();
+      painter.draw(view, 0);
+    }
+  }
   // 胜利后只推进镜头和特效，计时、T币与结算对象都停在越线瞬间。
   function celebrate() {
     state = "celebrating";
@@ -1288,7 +1319,7 @@ export function bootGame() {
       finishTime: 0,
     });
     victoryView = view;
-    painter.draw(view, 0);
+    drawScene(view, 0);
     if (painter.reduce || document.hidden) {
       finish(true);
       return;
@@ -1314,32 +1345,65 @@ export function bootGame() {
       view.step = run.step + run.speed * 0.081 * coast;
       view.jump = run.jump * Math.exp(-elapsed * 8);
       view.fold = run.fold * Math.exp(-elapsed * 8);
-      painter.draw(view, dt);
+      try {
+        drawScene(view, dt);
+      } catch (error) {
+        reportFault("celebrate", error);
+        finish(true);
+        return;
+      }
       loopId = requestAnimationFrame(frame);
     }
     loopId = requestAnimationFrame(frame);
   }
+  let frameFailures = 0;
   function animate(ms) {
     if (state !== "riding") return;
-    const rawDt = clamp((ms - from) * 0.001, 0, 0.074);
+    const interval = ms - from;
+    const rawDt = clamp(interval * 0.001, 0, 0.074);
     from = ms;
-    if (hitstop > 0) {
-      hitstop = Math.max(0, hitstop - rawDt);
-      painter.draw(run, rawDt * 0.25);
-    } else {
-      const dt = rawDt * (run.recovery > 0 ? 0.56 : 1);
-      const steps = Math.max(1, Math.ceil(dt * 90));
-      for (let i = 0; i < steps; i++) run.tick(dt / steps);
-      if (run.victory) return;
-      painter.draw(run, dt);
+    let part = "tick";
+    try {
+      let dt = rawDt * (run.recovery > 0 ? 0.56 : 1);
+      if (hitstop > 0) {
+        hitstop = Math.max(0, hitstop - rawDt);
+        dt = rawDt * 0.25;
+      } else {
+        const steps = Math.max(1, Math.ceil(dt * 90));
+        for (let i = 0; i < steps && state === "riding"; i++)
+          run.tick(dt / steps);
+        if (state !== "riding") return;
+      }
+      part = "render";
+      if (quality && !painter.reduce && !document.hidden) {
+        const next = quality.sample(interval);
+        if (next) {
+          painter.quality = next;
+          painter.resize();
+        }
+      }
+      drawScene(run, dt);
+      part = "hud";
+      ui();
+      score.update(run);
+      frameFailures = 0;
+    } catch (error) {
+      reportFault(part, error);
+      if (state === "celebrating" || (state === "riding" && run.stop)) {
+        finish(true);
+      } else if (state === "riding" && ++frameFailures >= 2) {
+        pause();
+        if (panel === "pause") $("dialogtitle").textContent = "运行异常，已暂停保护本局";
+      }
+    } finally {
+      // 不覆盖胜利演出、复活或结算接管的循环。
+      if (state === "riding") loopId = requestAnimationFrame(animate);
     }
-    ui();
-    score.update(run);
-    if (state === "riding") loopId = requestAnimationFrame(animate);
   }
   function playOn() {
     cancelAnimationFrame(loopId);
     state = "riding";
+    quality?.reset();
     from = performance.now();
     score.run(true);
     const sp = $("speed");
@@ -1531,7 +1595,7 @@ export function bootGame() {
       $("loading").hidden = false;
     }, 170);
     try {
-      await artReady;
+      await Promise.all([artReady, loadSkinSprite(char.skin).catch(() => null)]);
     } catch {
       try {
         await Promise.all(
@@ -1583,14 +1647,25 @@ export function bootGame() {
     $("hud").classList.remove("cleared");
     $("finishLight").hidden = true;
     victoryView = null;
+    quality = mobile ? new FrameQuality() : null;
+    painter.quality = fullQuality;
+    if (mobile) retainSkin(char.skin);
+    painter.reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     painter.character = char;
     painter.clothes(char.skin);
     hitstop = 0;
     painter.resetFx();
-    painter.resize();
-    painter.draw(run, 0);
-    ui();
-    startCountdown();
+    frameFailures = 0;
+    try {
+      painter.resize();
+      drawScene(run, 0);
+      ui();
+      startCountdown();
+    } catch (error) {
+      reportFault("start", error);
+      state = "paused";
+      pausePanel();
+    }
   }
   $("play").onclick = start;
   function pausePanel() {
@@ -1632,6 +1707,11 @@ export function bootGame() {
   }
   function resume() {
     if (state !== "paused") return;
+    if (painter.c.isContextLost?.()) {
+      $("dialogtitle").textContent = "画面恢复中，请稍候";
+      return;
+    }
+    frameFailures = 0;
     closePopup();
     soundClick();
     run.recovery = 0.23;
@@ -1921,10 +2001,30 @@ export function bootGame() {
   $("track").addEventListener("lostpointercapture", () => {
     finger = null;
   });
-  window.addEventListener("resize", () => {
-    painter.resize();
-    if (run) painter.draw(victoryView || run, 0);
+  function redraw() {
+    quality?.reset();
+    try {
+      painter.resize();
+      if (run && !$("track").hidden) drawScene(victoryView || run, 0);
+    } catch (error) {
+      reportFault("resize", error);
+      pause();
+    }
+  }
+  $("track").addEventListener("contextlost", () => {
+    reportFault("contextlost", "Canvas 2D");
+    if (state === "celebrating") finish(true);
+    else if (state === "countdown") {
+      cancelCountdown();
+      state = "paused";
+      pausePanel();
+    } else pause();
   });
+  $("track").addEventListener("contextrestored", () => {
+    redraw();
+    if (panel === "pause") $("dialogtitle").textContent = "画面已恢复，可继续";
+  });
+  window.addEventListener("resize", redraw);
   /* 音频生命周期：切走页面时暂停全部声音，页面销毁时释放音频，避免多页面叠加播放 */
   function pauseAllAudio() {
     try {

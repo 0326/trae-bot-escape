@@ -7,8 +7,9 @@ const milestones = [
 
 export function shift(meters) {
   const hours = meters / 100;
-  const i = milestones.findLastIndex(([at]) => at <= hours);
-  const [at, title] = milestones[Math.max(0, i)];
+  let i = 0;
+  while (i + 1 < milestones.length && milestones[i + 1][0] <= hours) i++;
+  const [at, title] = milestones[i];
   const next = milestones[i + 1]?.[0];
   return { at, title, next, progress: next ? (hours - at) / (next - at) : 1 };
 }

@@ -608,21 +608,34 @@ export const images = {};
 export function makeRadialTex(size, stops) {
   const cv = document.createElement("canvas");
   cv.width = cv.height = size;
+  paintRadial(cv, stops);
+  return cv;
+}
+function paintRadial(cv, stops) {
+  const size = cv.width;
   const ct = cv.getContext("2d"),
     r = size / 2;
   const gr = ct.createRadialGradient(r, r, 0, r, r, r);
   for (const [off, col] of stops) gr.addColorStop(off, col);
   ct.fillStyle = gr;
   ct.fillRect(0, 0, size, size);
-  return cv;
 }
-// 仅缓存固定色板的光斑。位置和半径跟随场景变化，透明度继承外层远景淡出。
+// 阶段渐变可产生大量中间色。固定画布池，换色时复用最早的画布。
+const MAX_LIGHT_TEXTURES = 48;
 const lights = new Map();
 export function light(c, x, y, rx, ry, color, alpha) {
   if (alpha <= 0 || rx <= 0 || ry <= 0) return;
   let tex = lights.get(color);
   if (!tex) {
-    tex = makeRadialTex(96, [
+    if (lights.size >= MAX_LIGHT_TEXTURES) {
+      const first = lights.keys().next().value;
+      tex = lights.get(first);
+      lights.delete(first);
+      tex.getContext("2d").clearRect(0, 0, 96, 96);
+    } else {
+      tex = buffer(96, 96);
+    }
+    paintRadial(tex, [
       [0, color],
       [0.34, color + "88"],
       [0.74, color + "22"],
@@ -679,6 +692,12 @@ export function getSkinConfig(idx) {
     SKIN_REGISTRY.length;
   return SKIN_REGISTRY[n] || SKIN_REGISTRY[0];
 }
+export function retainSkin(skin) {
+  const current = getSkinConfig(skin).sprite;
+  for (const url of Object.keys(skinSprites)) {
+    if (url !== current) delete skinSprites[url];
+  }
+}
 export function loadSkinSprite(skin) {
   const cfg =
     typeof skin === "number" ? getSkinConfig(skin) : skin || SKIN_REGISTRY[0];
@@ -693,7 +712,10 @@ export function loadSkinSprite(skin) {
   skinSprites[url] = img;
   img._promise = new Promise((ok, fail) => {
     img.onload = () => ok(img);
-    img.onerror = () => fail(new Error("skin:" + url));
+    img.onerror = () => {
+      if (skinSprites[url] === img) delete skinSprites[url];
+      fail(new Error("skin:" + url));
+    };
     img.src = url;
   });
   return img._promise;

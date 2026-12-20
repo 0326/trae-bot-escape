@@ -188,44 +188,53 @@ function tower() {
   });
 }
 
-// 每次只经过一块灯牌，避开中间三条车道。
+
 const NIGHT_SIGNS = ["末班车已过", "就改一行", "全员在线", "明早上线", "咖啡续杯", "工位常亮"];
-function sign(scene) {
-  const { c, w, h, m, horizon } = scene;
-  const cycle = m / 84 + 0.64,
-    index = Math.floor(cycle),
-    u = cycle - index;
-  const slot = Math.floor(index / 2);
+// 牌面从护栏立柱向赛道外侧悬挂。
+export function roadSign(scene, anchor, side, slot) {
+  const { c, w, h } = scene;
+  const index = slot * 2 + (side > 0 ? 1 : 0);
+  const tint = side < 0 ? scene.glow : scene.accent;
   const ad = CITY_ADS[slot % CITY_ADS.length];
   const columns = scene.r.overtime ? [NIGHT_SIGNS[index % NIGHT_SIGNS.length]] :
     index % 2
       ? SIGN_ADS[slot % SIGN_ADS.length]
       : [ad[Math.floor(slot / CITY_ADS.length) % ad.length]];
   if (!columns.length) return;
-  const side = index % 2 ? 1 : -1;
   const longest = Math.max(...columns.map((s) => s.length));
-  const scale =
-    Math.min(h / 745, w / 780) * (0.58 + 0.76 * u) * Math.min(1, 8 / longest);
-  const x = w * (0.5 + side * (0.245 + 0.34 * u * u));
+  const width = columns.length * 32 + 16;
+  const height = longest * 31 + 26;
+  const scale = Math.min(anchor.v / 49, h * 0.39 / (height + 28));
+  const post = -side * (width / 2 + 13);
+  const x = anchor.x - post * scale;
+  const top = anchor.y - anchor.v * 1.1 - height * scale;
   c.save();
-  c.globalAlpha = 0.8 * clamp(u * 5) * clamp((1 - u) * 5);
-  c.translate(x, horizon - h * (0.12 + 0.08 * u));
-  c.transform(scale, -side * 0.08 * scale, 0, scale, 0, 0);
-  c.font = "700 18px " + SIGN_FONT;
+  c.globalAlpha *= clamp((side * (anchor.x - w / 2) / w - 0.08) * 12)
+    * clamp((top / h - 0.04) * 14);
+  c.translate(x, top);
+  c.scale(scale, scale);
+  c.fillStyle = "#061527";
+  c.fillRect(post - 5, -23, 10, height + 24 + anchor.v * 0.3 / scale);
+  c.fillRect(-width / 2 - 17, -22, width + 34, 9);
+  c.fillStyle = tint;
+  c.fillRect(-width / 2 - 17, -22, width + 34, 3);
+  for (const dir of [-1, 1])
+    c.fillRect(dir * width * 0.3 - 2, -13, 4, 14);
+  light(c, 0, height / 2, width * 1.4, height, tint, 0.32);
+  c.fillStyle = "#031426";
+  c.fillRect(-width / 2, 0, width, height);
+  c.strokeStyle = tint;
+  c.lineWidth = 3;
+  c.strokeRect(-width / 2, 0, width, height);
+  c.fillStyle = tint;
+  c.fillRect(-width / 2, height - 6, width, 6);
+  c.font = "800 26px " + SIGN_FONT;
   c.textAlign = "center";
   c.textBaseline = "middle";
-  const width = columns.length * 25 + 10;
-  const height = longest * 25 + 18;
-  light(c, 0, height / 2, width * 2, height, "#16b6b7", 0.22);
-  c.fillStyle = "#072332db";
-  c.fillRect(-width / 2, 0, width, height);
-  c.strokeStyle = "#52eee166";
-  c.lineWidth = 1.5;
-  c.strokeRect(-width / 2, 0, width, height);
-  c.fillStyle = "#93f8f1";
+  c.fillStyle = "#f4ffff";
   columns.forEach((text, i) => {
     for (let j = 0; j < text.length; j++)
-      c.fillText(text[j], (i - (columns.length - 1) / 2) * 25, 22 + j * 25);
+      c.fillText(text[j], (i - (columns.length - 1) / 2) * 32, 27 + j * 31);
   });
   c.restore();
 }
@@ -284,7 +293,6 @@ export function drawCity(scene) {
       }
       c.restore();
     }
-    if (!scene.r.prompt && !scene.r.victory) sign(scene);
   }
   light(c, w * 0.5, horizon + h * 0.035, w * 0.23, h * 0.12, "#62fdeb", 0.15);
   light(c, w * 0.5, horizon + h * 0.03, w * 0.1, h * 0.063, "#bbfafe", 0.26);

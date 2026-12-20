@@ -1,6 +1,7 @@
+import { fullQuality } from "./quality.js";
 import { CHARACTERS } from "../assets.js";
 import { lerp, clamp, tau } from "./constants.js";
-import { drawCity, wetRoad } from "./city.js";
+import { drawCity, roadSign, wetRoad } from "./city.js";
 import { Ride } from "./ride.js";
 import {
   images,
@@ -54,8 +55,9 @@ export class Scene {
     this.glanceT = 0;
     this.glanceDir = 1;
     this.character = CHARACTERS[0];
-    this.resize();
+    this.quality = fullQuality;
     this.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.resize();
   }
   resize() {
     const w = (this.w = window.innerWidth),
@@ -64,7 +66,7 @@ export class Scene {
       2,
       window.devicePixelRatio || 1,
       Math.sqrt(2650000 / (w * h)),
-    );
+    ) * this.quality.scale;
     this.cv.width = Math.round(w * ratio);
     this.cv.height = Math.round(h * ratio);
     this.c.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -82,7 +84,7 @@ export class Scene {
     this.mist.addColorStop(0.64, "#5da1b745");
     this.mist.addColorStop(1, "#529fd500");
     this.radarR = Math.hypot(w, h) * 0.53;
-    this.vignette = makeRadialTex(256, [
+    this.vignette ??= makeRadialTex(256, [
       [0, "rgba(255,46,99,0)"],
       [0.54, "rgba(255,46,99,0)"],
       [1, "rgba(255,46,99,1)"],
@@ -481,6 +483,8 @@ export class Scene {
         Math.min(a.y, b.y) > this.h + a.v
       )
         continue;
+      if (n >= 4 && (n - 4) % 6 === 0 && !this.r.prompt && !this.r.victory && !this.reduce)
+        roadSign(this, a, side, (n - 4) / 6);
       const v = a.v;
       const strip = (top, low, color) =>
         this.quad(
@@ -1138,7 +1142,7 @@ export class Scene {
     }
 
     if (hasSprite) {
-      this.rim(sprite, cfg, frameIdx, sc, anchorY, glow);
+      if (!this.reduce) this.rim(sprite, cfg, frameIdx, sc, anchorY, glow);
       if (cfg.filter) c.filter = cfg.filter;
       drawSpriteFrame(c, sprite, cfg, frameIdx, drawW, drawH, anchorY);
       if (cfg.filter) c.filter = "none";
