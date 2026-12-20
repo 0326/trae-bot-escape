@@ -30,7 +30,7 @@ export class Ride {
   static stageCount = GAME_CONFIG.stageCount;
   static baseProgressSpeed = GAME_CONFIG.baseProgressSpeed;
   static stretch = 334;
-  static goal = 35;
+  static goal = GAME_CONFIG.flightCharge;
   static glide = 2.65;
   static impactTime = 0.19;
   static fallTime = 1.04;
@@ -384,7 +384,7 @@ export class Ride {
         this.chainT = 3.3;
         this.record = Math.max(this.record, this.streak);
         this.emit("catch", o);
-        if (this.streak % 10 === 0) {
+        if (this.streak % GAME_CONFIG.comboInterval === 0) {
           this.gainToken(this.comboBonus);
           this.distance(0.65);
           this.emit("combo", this.streak);
@@ -397,7 +397,7 @@ export class Ride {
           this.jump = 0;
           this.rings = [];
           let lane = this.lane;
-          for (let j = 0; j < 3; j++) {
+          for (let j = 0; j < GAME_CONFIG.ringsPerFlight; j++) {
             lane = lane === 0 ? (this.rand() < 0.5 ? -1 : 1) : 0;
             const z =
               this.meters + (0.84 + j * 1.07) * Ride.cruise(this.meters);
@@ -414,7 +414,7 @@ export class Ride {
         break;
       case "buoy":
         if (this.shield) {
-          this.gainToken(5);
+          this.gainToken(GAME_CONFIG.duplicateShieldTokens);
           this.emit("bonus");
         } else {
           this.shield = true;
@@ -559,7 +559,7 @@ export class Ride {
       this.turned++;
       if (c.perfect) {
         this.perfects++;
-        this.gainToken(5);
+        this.gainToken(GAME_CONFIG.perfectTurnTokens);
         this.distance(1.65);
         this.surge = 1.28;
       } else if (!c.grace) this.distance(0.33);
@@ -777,7 +777,7 @@ export class Ride {
           Math.abs(ring.z - this.meters) < 1.4 &&
           Math.abs(ring.lane - this.x) < 0.55
         ) {
-          this.gainToken(5);
+          this.gainToken(GAME_CONFIG.ringTokens);
           this.ringCount++;
           ring.taken = true;
           this.emit("ring", ring);
@@ -822,7 +822,7 @@ export class Ride {
           : this.jumpT > 0.235 && this.jumpT < 0.54;
         if (perfect) {
           this.perfects++;
-          this.gainToken(2);
+          this.gainToken(GAME_CONFIG.perfectDodgeTokens);
           this.distance(0.87);
           this.emit("perfect", o);
         } else {

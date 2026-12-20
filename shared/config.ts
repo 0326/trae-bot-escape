@@ -15,6 +15,13 @@ export const GAME_CONFIG = {
   stageCount: 10,
   /** 初始 Token */
   initialTokens: 50,
+  comboInterval: 10,
+  flightCharge: 35,
+  ringsPerFlight: 3,
+  ringTokens: 5,
+  duplicateShieldTokens: 5,
+  perfectTurnTokens: 5,
+  perfectDodgeTokens: 2,
   /** 免费复活补给 Token */
   reviveTokens: 50,
   /** 每秒 Token 消耗 */
@@ -170,24 +177,45 @@ export function maxDistanceForElapsed(
 }
 
 export type TokenCapOptions = {
-  elapsed?: number;
+  perfects?: number;
   revived?: boolean;
   tokenDrainMultiplier?: number;
+  speedMultiplier?: number;
   comboBonus?: number;
 };
 
-/** 剩余 Token 理论上限：按角色连击加成、是否复活与局内最低消耗动态收紧 */
-export function maxTokensForDistance(
-  distance: number,
-  options: TokenCapOptions = {},
-): number {
-  const d = Math.max(0, distance);
-  const revived = options.revived ?? true;
-  const comboBonus = options.comboBonus ?? 10;
-  const effectiveDistance = Math.min(d, 200) * 1.6 + Math.max(0, d - 200) * 0.95;
-  const pickupCap = Math.ceil(effectiveDistance * (1 + comboBonus * 0.06));
-  /* 只按距离给上限：暂停、切后台、网络等待都会拉长墙钟时长，
-     用墙钟反推消耗会把合法成绩误判成作弊，因此不再扣减时长项。 */
-  const base = GAME_CONFIG.initialTokens + (revived ? GAME_CONFIG.reviveTokens : 0);
-  return Math.max(base, base + pickupCap + 55);
+/** 以发布进度推算赛道投放量。暂停、网络延迟不会增加投放或扣减余额。 */
+export function maxTokensForDistance(distance: number, options: TokenCapOptions = {}): number {
+  const cfg = GAME_CONFIG;
+  const speed = options.speedMultiplier ?? cfg.maxCharacterSpeedMultiplier;
+  let activeSeconds = 0;
+  let trackSeconds = 0;
+  // 成绩按整米下取整。末档在无限模式下继续，以常数时间处理长局。
+  for (let stage = 0; stage < cfg.stageCount; stage++) {
+    const left = distance + 1 - stage * cfg.stageMeters;
+    if (left <= 0) break;
+    const span = stage === cfg.stageCount - 1 ? left : Math.min(left, cfg.stageMeters);
+    const seconds = span / progressSpeedAt(stage, speed);
+    activeSeconds += seconds;
+    trackSeconds += seconds * speed * cfg.visualAccel ** stage;
+  }
+
+  // Ride.populate 每排 5 枚。最密的四排区段约需 6.48 个标准跑道秒，
+  // 单排急弯至少 1.93 秒。计入飞行提速和跨区段的提前拾取余量。
+  const travel = trackSeconds * 1.34;
+  const pickups = 5 * (Math.ceil(travel * 0.62) + 2);
+  const combos = Math.floor(pickups / cfg.comboInterval) * (options.comboBonus ?? 10);
+  const rings = Math.floor(pickups / cfg.flightCharge) * cfg.ringsPerFlight * cfg.ringTokens;
+  // 每三个区段至多投放一个护盾。完美过弯与普通完美闪避不重复记奖。
+  // 每四段包含一次急弯和三段至少两排的普通弯，合计至少 15.26 秒。
+  const turns = Math.ceil(travel * 4 / 15.26) + 1;
+  const shields = Math.ceil(turns / 3) * cfg.duplicateShieldTokens;
+  const perfects = Math.min(options.perfects ?? 0, turns + pickups / 5);
+  const perfectTurns = Math.min(turns, perfects);
+  const bonuses = perfectTurns * cfg.perfectTurnTokens
+    + (perfects - perfectTurns) * cfg.perfectDodgeTokens;
+  const base = cfg.initialTokens + ((options.revived ?? true) ? cfg.reviveTokens : 0);
+  // 扣除进度必需的最低消耗，退回取整多算的一米及阶段切换误差。
+  const drain = Math.max(0, activeSeconds - 1) * cfg.tokenDrainPerSec * (options.tokenDrainMultiplier ?? 0.5);
+  return Math.ceil(base + pickups + combos + rings + shields + bonuses - drain);
 }

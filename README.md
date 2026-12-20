@@ -304,7 +304,7 @@ npm run prepare:release -- /tmp/trae-bot-release --app-id <APP_ID>
 | `elapsed_mismatch` | 客户端上报时长比服务端墙钟还长 12s 以上（暂停、切后台导致更短不算异常） |
 | `distance_impossible` | 经典模式距离超过 1000m |
 | `speed_impossible` | 距离超出该角色在该时长内的物理上限（或低于下限） |
-| `tokens_impossible` | 剩余 T 币超过按距离与连击加成计算的投放上限 |
+| `tokens_impossible` | 剩余 T 币超过按赛道投放、连击、穿环、护盾与完美操作推算的上限 |
 | `perfects_impossible` / `stages_impossible` | 完美操作或阶段索引超出合理范围 |
 | `rate_limited` | 10 分钟内开局超过 40 次 |
 

@@ -80,22 +80,23 @@ export function checkRun(
     return { ok: false, reason: 'speed_impossible' };
   }
 
+  // 完美操作次数与服务端时长挂钩
+  const perfects = input.perfects ?? 0;
+  if (perfects > serverElapsedSeconds * 2 + 40) {
+    return { ok: false, reason: 'perfects_impossible' };
+  }
+
   // 剩余 Token 上界：按出战角色连击/消耗与是否复活动态收紧
   const tokens = input.tokens ?? 0;
   const tokenCap = maxTokensForDistance(distance, {
-    elapsed: serverElapsedSeconds,
+    perfects,
+    speedMultiplier: stats?.speedMultiplier,
     revived: meta?.revived,
     tokenDrainMultiplier: stats?.tokenDrainMultiplier,
     comboBonus: stats?.comboBonus,
   });
   if (!Number.isFinite(tokens) || tokens < 0 || tokens > tokenCap) {
     return { ok: false, reason: 'tokens_impossible' };
-  }
-
-  // 完美操作次数与服务端时长挂钩
-  const perfects = input.perfects ?? 0;
-  if (perfects > serverElapsedSeconds * 2 + 40) {
-    return { ok: false, reason: 'perfects_impossible' };
   }
 
   // 阶段索引 0..stageCount-1，且不能超出当前距离可到达的阶段
